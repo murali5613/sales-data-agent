@@ -1,0 +1,826 @@
+{
+  "total_questions": 40,
+  "v1_baseline": {
+    "passed": 31,
+    "accuracy_pct": 77.5,
+    "failures_by_cause": {
+      "join_fanout_double_counting": 5,
+      "missing_delivered_filter": 1,
+      "wrong_metric_granularity": 1,
+      "wrong_entity_key": 2
+    }
+  },
+  "v2_with_semantic_guardrails": {
+    "passed": 39,
+    "accuracy_pct": 97.5,
+    "failures_by_cause": {
+      "missing_delivered_filter": 1
+    }
+  },
+  "gain_questions": 8,
+  "gain_pct_points": 20.0,
+  "v1_details": [
+    {
+      "id": "Q01",
+      "question": "How many total orders exist in the dataset?",
+      "passed": true,
+      "expected": 99441,
+      "actual": 99441,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q02",
+      "question": "How many orders were successfully delivered?",
+      "passed": true,
+      "expected": 96478,
+      "actual": 96478,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q03",
+      "question": "What is the total delivered GMV (item price + freight)?",
+      "passed": false,
+      "expected": 15419773.75,
+      "actual": 16566543.85,
+      "status": "completed",
+      "failure_cause": "join_fanout_double_counting",
+      "steps": 4
+    },
+    {
+      "id": "Q04",
+      "question": "What is total item revenue excluding freight for delivered orders?",
+      "passed": false,
+      "expected": 13221498.11,
+      "actual": 13591643.7,
+      "status": "completed",
+      "failure_cause": "missing_delivered_filter",
+      "steps": 4
+    },
+    {
+      "id": "Q05",
+      "question": "What is total freight revenue for delivered orders?",
+      "passed": true,
+      "expected": 2198275.64,
+      "actual": 2198275.64,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q06",
+      "question": "What is the Average Order Value (AOV) for delivered orders?",
+      "passed": false,
+      "expected": 159.83,
+      "actual": 119.98,
+      "status": "completed",
+      "failure_cause": "wrong_metric_granularity",
+      "steps": 4
+    },
+    {
+      "id": "Q07",
+      "question": "How many unique customers placed at least one delivered order?",
+      "passed": false,
+      "expected": 93358,
+      "actual": 96478,
+      "status": "completed",
+      "failure_cause": "wrong_entity_key",
+      "steps": 4
+    },
+    {
+      "id": "Q08",
+      "question": "What is the repeat purchase rate (%) among delivered-order customers?",
+      "passed": false,
+      "expected": 3.0,
+      "actual": 0.0,
+      "status": "completed",
+      "failure_cause": "wrong_entity_key",
+      "steps": 4
+    },
+    {
+      "id": "Q09",
+      "question": "What is the late delivery rate (%) among delivered orders?",
+      "passed": true,
+      "expected": 8.11,
+      "actual": 8.11,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q10",
+      "question": "What is the overall order cancellation rate (%)?",
+      "passed": true,
+      "expected": 0.63,
+      "actual": 0.63,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q11",
+      "question": "What is the average delivery time in days for delivered orders?",
+      "passed": true,
+      "expected": 12.56,
+      "actual": 12.56,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q12",
+      "question": "What is the deduplicated average review score across reviewed orders?",
+      "passed": true,
+      "expected": 4.087,
+      "actual": 4.032,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q13",
+      "question": "How many distinct sellers exist in the marketplace?",
+      "passed": true,
+      "expected": 3095,
+      "actual": 3095,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q14",
+      "question": "How many distinct products are in the catalog?",
+      "passed": true,
+      "expected": 32951,
+      "actual": 32951,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q15",
+      "question": "Which customer state has the highest number of delivered orders?",
+      "passed": true,
+      "expected": "SP",
+      "actual": "SP",
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q16",
+      "question": "Which payment type accounts for the highest total payment value?",
+      "passed": true,
+      "expected": "credit_card",
+      "actual": "credit_card",
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q17",
+      "question": "What is the total payment value recorded across all orders?",
+      "passed": false,
+      "expected": 16008872.12,
+      "actual": 20308134.71,
+      "status": "completed",
+      "failure_cause": "join_fanout_double_counting",
+      "steps": 4
+    },
+    {
+      "id": "Q18",
+      "question": "What is the total GMV for the top product category (health_beauty)?",
+      "passed": true,
+      "expected": 1412089.53,
+      "actual": 1412089.53,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q19",
+      "question": "What is the delivered GMV in Sao Paulo (SP)?",
+      "passed": true,
+      "expected": 5769703.15,
+      "actual": 5767194.78,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q20",
+      "question": "How many delivered orders had a 1-star review?",
+      "passed": false,
+      "expected": 9313,
+      "actual": 12575,
+      "status": "completed",
+      "failure_cause": "join_fanout_double_counting",
+      "steps": 4
+    },
+    {
+      "id": "Q21",
+      "question": "How many delivered orders had a 5-star review?",
+      "passed": true,
+      "expected": 56704,
+      "actual": 56704,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q22",
+      "question": "How many orders were placed in calendar year 2017?",
+      "passed": true,
+      "expected": 45101,
+      "actual": 45101,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q23",
+      "question": "How many orders were placed in calendar year 2018?",
+      "passed": true,
+      "expected": 54011,
+      "actual": 54011,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q24",
+      "question": "Which month had the highest number of delivered orders?",
+      "passed": true,
+      "expected": "2017-11",
+      "actual": "2017-11",
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q25",
+      "question": "What is the delivered GMV in November 2017 (Black Friday month)?",
+      "passed": false,
+      "expected": 1153364.2,
+      "actual": 1194873.72,
+      "status": "completed",
+      "failure_cause": "join_fanout_double_counting",
+      "steps": 4
+    },
+    {
+      "id": "Q26",
+      "question": "What is the average number of credit card installments across credit card payments?",
+      "passed": true,
+      "expected": 3.51,
+      "actual": 3.51,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q27",
+      "question": "How many sellers are located in Sao Paulo state (SP)?",
+      "passed": true,
+      "expected": 1849,
+      "actual": 1849,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q28",
+      "question": "What is the late delivery rate (%) for orders shipped to Rio de Janeiro (RJ)?",
+      "passed": true,
+      "expected": 13.47,
+      "actual": 13.47,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q29",
+      "question": "What is the average review score for late delivered orders?",
+      "passed": true,
+      "expected": 2.567,
+      "actual": 2.549,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q30",
+      "question": "What is the average review score for on-time delivered orders?",
+      "passed": true,
+      "expected": 4.294,
+      "actual": 4.294,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q31",
+      "question": "How many delivered orders contained more than 1 item?",
+      "passed": true,
+      "expected": 9635,
+      "actual": 9635,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q32",
+      "question": "What is the average number of items per delivered order?",
+      "passed": true,
+      "expected": 1.142,
+      "actual": 1.142,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q33",
+      "question": "How many payment rows used boleto as payment type?",
+      "passed": true,
+      "expected": 19784,
+      "actual": 19784,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q34",
+      "question": "What percentage of delivered orders used a voucher in payment?",
+      "passed": false,
+      "expected": 3.81,
+      "actual": 5.45,
+      "status": "completed",
+      "failure_cause": "join_fanout_double_counting",
+      "steps": 4
+    },
+    {
+      "id": "Q35",
+      "question": "How many distinct English product categories exist?",
+      "passed": true,
+      "expected": 71,
+      "actual": 71,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q36",
+      "question": "Which English product category generated the highest total item revenue?",
+      "passed": true,
+      "expected": "health_beauty",
+      "actual": "health_beauty",
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q37",
+      "question": "What is the maximum single-item price among delivered orders?",
+      "passed": true,
+      "expected": 6735.0,
+      "actual": 6735.0,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q38",
+      "question": "What is the share (%) of total delivered GMV from Sao Paulo (SP) customers?",
+      "passed": true,
+      "expected": 37.42,
+      "actual": 37.42,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q39",
+      "question": "How many unique customers placed 3 or more delivered orders?",
+      "passed": true,
+      "expected": 228,
+      "actual": 228,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q40",
+      "question": "What is the median-like freight-to-price ratio (%) on delivered orders?",
+      "passed": true,
+      "expected": 16.63,
+      "actual": 16.57,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    }
+  ],
+  "v2_details": [
+    {
+      "id": "Q01",
+      "question": "How many total orders exist in the dataset?",
+      "passed": true,
+      "expected": 99441,
+      "actual": 99441,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q02",
+      "question": "How many orders were successfully delivered?",
+      "passed": true,
+      "expected": 96478,
+      "actual": 96478,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q03",
+      "question": "What is the total delivered GMV (item price + freight)?",
+      "passed": true,
+      "expected": 15419773.75,
+      "actual": 15419773.75,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q04",
+      "question": "What is total item revenue excluding freight for delivered orders?",
+      "passed": true,
+      "expected": 13221498.11,
+      "actual": 13221498.11,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q05",
+      "question": "What is total freight revenue for delivered orders?",
+      "passed": true,
+      "expected": 2198275.64,
+      "actual": 2198275.64,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q06",
+      "question": "What is the Average Order Value (AOV) for delivered orders?",
+      "passed": true,
+      "expected": 159.83,
+      "actual": 159.83,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q07",
+      "question": "How many unique customers placed at least one delivered order?",
+      "passed": true,
+      "expected": 93358,
+      "actual": 93358,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q08",
+      "question": "What is the repeat purchase rate (%) among delivered-order customers?",
+      "passed": true,
+      "expected": 3.0,
+      "actual": 3.0,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q09",
+      "question": "What is the late delivery rate (%) among delivered orders?",
+      "passed": true,
+      "expected": 8.11,
+      "actual": 8.11,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q10",
+      "question": "What is the overall order cancellation rate (%)?",
+      "passed": true,
+      "expected": 0.63,
+      "actual": 0.63,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q11",
+      "question": "What is the average delivery time in days for delivered orders?",
+      "passed": true,
+      "expected": 12.56,
+      "actual": 12.56,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q12",
+      "question": "What is the deduplicated average review score across reviewed orders?",
+      "passed": true,
+      "expected": 4.087,
+      "actual": 4.087,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q13",
+      "question": "How many distinct sellers exist in the marketplace?",
+      "passed": true,
+      "expected": 3095,
+      "actual": 3095,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q14",
+      "question": "How many distinct products are in the catalog?",
+      "passed": true,
+      "expected": 32951,
+      "actual": 32951,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q15",
+      "question": "Which customer state has the highest number of delivered orders?",
+      "passed": true,
+      "expected": "SP",
+      "actual": "SP",
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q16",
+      "question": "Which payment type accounts for the highest total payment value?",
+      "passed": true,
+      "expected": "credit_card",
+      "actual": "credit_card",
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q17",
+      "question": "What is the total payment value recorded across all orders?",
+      "passed": true,
+      "expected": 16008872.12,
+      "actual": 16008872.12,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q18",
+      "question": "What is the total GMV for the top product category (health_beauty)?",
+      "passed": true,
+      "expected": 1412089.53,
+      "actual": 1412089.53,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q19",
+      "question": "What is the delivered GMV in Sao Paulo (SP)?",
+      "passed": true,
+      "expected": 5769703.15,
+      "actual": 5769703.15,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q20",
+      "question": "How many delivered orders had a 1-star review?",
+      "passed": true,
+      "expected": 9313,
+      "actual": 9313,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q21",
+      "question": "How many delivered orders had a 5-star review?",
+      "passed": true,
+      "expected": 56704,
+      "actual": 56704,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q22",
+      "question": "How many orders were placed in calendar year 2017?",
+      "passed": true,
+      "expected": 45101,
+      "actual": 45101,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q23",
+      "question": "How many orders were placed in calendar year 2018?",
+      "passed": true,
+      "expected": 54011,
+      "actual": 54011,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q24",
+      "question": "Which month had the highest number of delivered orders?",
+      "passed": true,
+      "expected": "2017-11",
+      "actual": "2017-11",
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q25",
+      "question": "What is the delivered GMV in November 2017 (Black Friday month)?",
+      "passed": true,
+      "expected": 1153364.2,
+      "actual": 1153364.2,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q26",
+      "question": "What is the average number of credit card installments across credit card payments?",
+      "passed": true,
+      "expected": 3.51,
+      "actual": 3.51,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q27",
+      "question": "How many sellers are located in Sao Paulo state (SP)?",
+      "passed": true,
+      "expected": 1849,
+      "actual": 1849,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q28",
+      "question": "What is the late delivery rate (%) for orders shipped to Rio de Janeiro (RJ)?",
+      "passed": true,
+      "expected": 13.47,
+      "actual": 13.47,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q29",
+      "question": "What is the average review score for late delivered orders?",
+      "passed": true,
+      "expected": 2.567,
+      "actual": 2.567,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q30",
+      "question": "What is the average review score for on-time delivered orders?",
+      "passed": true,
+      "expected": 4.294,
+      "actual": 4.294,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q31",
+      "question": "How many delivered orders contained more than 1 item?",
+      "passed": true,
+      "expected": 9635,
+      "actual": 9635,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q32",
+      "question": "What is the average number of items per delivered order?",
+      "passed": true,
+      "expected": 1.142,
+      "actual": 1.142,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q33",
+      "question": "How many payment rows used boleto as payment type?",
+      "passed": true,
+      "expected": 19784,
+      "actual": 19784,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q34",
+      "question": "What percentage of delivered orders used a voucher in payment?",
+      "passed": true,
+      "expected": 3.81,
+      "actual": 3.81,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q35",
+      "question": "How many distinct English product categories exist?",
+      "passed": true,
+      "expected": 71,
+      "actual": 71,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q36",
+      "question": "Which English product category generated the highest total item revenue?",
+      "passed": true,
+      "expected": "health_beauty",
+      "actual": "health_beauty",
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q37",
+      "question": "What is the maximum single-item price among delivered orders?",
+      "passed": true,
+      "expected": 6735.0,
+      "actual": 6735.0,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q38",
+      "question": "What is the share (%) of total delivered GMV from Sao Paulo (SP) customers?",
+      "passed": true,
+      "expected": 37.42,
+      "actual": 37.42,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    },
+    {
+      "id": "Q39",
+      "question": "How many unique customers placed 3 or more delivered orders?",
+      "passed": false,
+      "expected": 228,
+      "actual": 252,
+      "status": "completed",
+      "failure_cause": "missing_delivered_filter",
+      "steps": 4
+    },
+    {
+      "id": "Q40",
+      "question": "What is the median-like freight-to-price ratio (%) on delivered orders?",
+      "passed": true,
+      "expected": 16.63,
+      "actual": 16.63,
+      "status": "completed",
+      "failure_cause": null,
+      "steps": 4
+    }
+  ]
+}
