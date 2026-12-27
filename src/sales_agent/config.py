@@ -15,11 +15,13 @@ MAX_COST_USD = float(os.getenv("AGENT_MAX_COST_USD", "0.05"))
 MAX_RESULT_ROWS = int(os.getenv("AGENT_MAX_ROWS", "200"))
 
 # Approximate USD cost per 1M tokens (input, output)
+# Note: gemini-2.0-flash was retired on June 1, 2026; default is gemini-3.6-flash.
 MODEL_PRICING_PER_1M = {
-    "gemini-2.0-flash": (0.10, 0.40),
+    "gemini-3.6-flash": (0.15, 0.60),
+    "gemini-3.8-flash": (0.15, 0.60),
     "gpt-4o-mini": (0.15, 0.60),
     "claude-3-5-haiku-latest": (0.80, 4.00),
-    "offline-deterministic": (0.00, 0.00),
+    "offline-mock": (0.00, 0.00),
 }
 
 

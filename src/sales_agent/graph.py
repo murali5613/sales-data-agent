@@ -30,6 +30,7 @@ class AgentState(TypedDict, total=False):
     status: str
     metrics_found: list[dict[str, Any]]
     schema_tables: list[str]
+    schema_ddl: str
     sql_query: str
     sql_result: dict[str, Any]
     sql_error: str | None
@@ -75,6 +76,14 @@ def build_agent_graph(
         _log_tool(state, "list_tables", {}, tables, ok=True, latency_ms=(time.perf_counter() - t0) * 1000)
         state["schema_tables"] = tables
 
+        # Include full table + column schemas so the LLM can write accurate SQL
+        ddl_lines = []
+        for tbl in tables:
+            info = database.describe_table(tbl)
+            cols = ", ".join(f"{c['name']} {c['type']}" for c in info["columns"])
+            ddl_lines.append(f"- {tbl} ({cols}) [~{info['row_count']} rows]")
+        state["schema_ddl"] = "\n".join(ddl_lines)
+
         if state.get("use_semantic_guardrails", True):
             t1 = time.perf_counter()
             found = lookup_metric(state["question"])
@@ -116,19 +125,24 @@ def build_agent_graph(
 
         system = (
             "You are a precise SQLite analytics engineer for the Olist e-commerce database. "
-            "Write ONE read-only SELECT or WITH query answering the user's question. "
-            f"Available tables: {', '.join(state.get('schema_tables', []))}.\n"
+            "Write ONE read-only SELECT or WITH query answering the user's question.\n"
+            f"Database schema:\n{state.get('schema_ddl', ', '.join(state.get('schema_tables', [])))}\n\n"
             f"Canonical metric rules:\n{metric_ctx}\n"
             "Return only SQL inside a ```sql``` block."
         )
         prompt = f"Question: {state['question']}{err_ctx}"
 
-        # Deterministic offline mode uses provided SQL candidate (e.g. eval/demo) or safe default
-        fallback_sql = state.get("sql_hint") or (
-            "SELECT COUNT(*) AS delivered_orders FROM orders WHERE order_status = 'delivered'"
-        )
+        # Offline mock mode requires an explicit sql_hint (used only in unit tests).
+        # Never fabricate a default query when no LLM key is configured.
+        fallback_text = f"```sql\n{state['sql_hint']}\n```" if state.get("sql_hint") else ""
         t0 = time.perf_counter()
-        resp = client.complete(system=system, prompt=prompt, fallback_text=f"```sql\n{fallback_sql}\n```")
+        try:
+            resp = client.complete(system=system, prompt=prompt, fallback_text=fallback_text)
+        except RuntimeError as exc:
+            state["sql_error"] = str(exc)
+            state["status"] = "llm_unavailable"
+            _log_tool(state, "llm_generate_sql", {"model": client.model_name}, str(exc), ok=False)
+            return state
         state["cost_usd"] = round(state.get("cost_usd", 0.0) + resp.cost_usd, 6)
         sql = _extract_sql(resp.text)
         state["sql_query"] = sql
@@ -144,7 +158,7 @@ def build_agent_graph(
 
     def node_execute_sql(state: AgentState) -> AgentState:
         state["steps"] = state.get("steps", 0) + 1
-        if state.get("status") in {"step_limit_exceeded", "cost_cap_exceeded"}:
+        if state.get("status") in {"step_limit_exceeded", "cost_cap_exceeded", "llm_unavailable"}:
             return state
         if state["steps"] > state["max_steps"]:
             state["status"] = "step_limit_exceeded"
@@ -178,6 +192,8 @@ def build_agent_graph(
             state["answer"] = f"Stopped: reached step limit ({state['max_steps']} steps) before completing query."
         elif status == "cost_cap_exceeded":
             state["answer"] = f"Stopped: reached cost cap (${state['max_cost_usd']:.4f}) before completing query."
+        elif status == "llm_unavailable":
+            state["answer"] = f"Cannot answer without an LLM API key: {state.get('sql_error')}"
         elif status == "sql_error":
             state["answer"] = f"Query failed after validation/retries: {state.get('sql_error')}"
         else:

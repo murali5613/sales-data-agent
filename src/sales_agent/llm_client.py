@@ -43,19 +43,24 @@ class LLMClient:
     @property
     def model_name(self) -> str:
         return {
-            "gemini": os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
+            "gemini": os.getenv("GEMINI_MODEL", "gemini-3.6-flash"),
             "openai": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
             "anthropic": os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest"),
-            "offline": "offline-deterministic",
-        }.get(self.provider, "offline-deterministic")
+            "offline": "offline-mock",
+        }.get(self.provider, "offline-mock")
 
     def complete(self, system: str, prompt: str, fallback_text: str = "") -> LLMResponse:
         if self.provider == "offline":
+            if not fallback_text:
+                raise RuntimeError(
+                    "No LLM API key configured (GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY). "
+                    "Offline mode is only for unit tests with an explicit sql_hint."
+                )
             in_tok = max(1, len(system + prompt) // 4)
             out_tok = max(1, len(fallback_text) // 4)
             return LLMResponse(
                 text=fallback_text,
-                model="offline-deterministic",
+                model="offline-mock",
                 input_tokens=in_tok,
                 output_tokens=out_tok,
                 cost_usd=0.0,
