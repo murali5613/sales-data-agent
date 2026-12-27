@@ -51,3 +51,25 @@ def test_semantic_layer_finds_gmv_caveat():
     info = lookup_metric("gmv")
     assert info["metric_key"] == "gmv"
     assert "fan-out" in info["caveat"].lower()
+
+
+def test_offline_without_hint_does_not_fabricate_query(tmp_path: Path):
+    db = ReadOnlyDatabase(_build_mini_db(tmp_path))
+    trace = tmp_path / "trace.jsonl"
+    state = ask(
+        question="What is total GMV in Sao Paulo?",
+        db=db,
+        llm=LLMClient(provider="offline"),
+        log_path=trace,
+    )
+    assert state["status"] == "llm_unavailable"
+    assert "No LLM API key" in state["answer"]
+
+
+def test_benchmark_refuses_offline_mode():
+    import pytest
+
+    from sales_agent.eval import run_benchmark
+
+    with pytest.raises(RuntimeError, match="live LLM API key"):
+        run_benchmark(provider="offline")
