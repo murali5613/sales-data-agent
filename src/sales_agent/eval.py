@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import time
 from pathlib import Path
 from typing import Any
 
@@ -152,6 +153,14 @@ def run_benchmark(questions_path: Path | None = None, provider: str | None = Non
             "steps": s_b.get("steps"),
             "cost_usd": s_b.get("cost_usd"),
         })
+        print(f"  [{qid}] no_hints={s_a.get('status')}({'PASS' if ok_a else 'FAIL'}) | with_hints={s_b.get('status')}({'PASS' if ok_b else 'FAIL'})", flush=True)
+        # Abort early if provider is down/rate-limiting on the first 2 questions instead of scoring 0/40
+        if qid == "Q02" and all(r["status"] == "llm_unavailable" for r in results_no_hints):
+            raise RuntimeError(
+                f"Aborting benchmark: LLM endpoint unavailable on Q01–Q02 ({results_no_hints[0]['error']}). "
+                "Try again shortly or switch GEMINI_MODEL."
+            )
+        time.sleep(0.35)
 
     n = len(questions)
     passed_a = sum(1 for r in results_no_hints if r["passed"])

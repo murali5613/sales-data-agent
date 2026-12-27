@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -78,19 +79,44 @@ class LLMClient:
 
         return LLMResponse(fallback_text, "offline-deterministic", 0, 0, 0.0)
 
+    def _post_with_retry(
+        self,
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str] | None = None,
+        max_attempts: int = 4,
+    ) -> dict[str, Any]:
+        last_exc: Exception | None = None
+        for attempt in range(1, max_attempts + 1):
+            try:
+                with httpx.Client(timeout=60.0) as client:
+                    resp = client.post(url, headers=headers, json=payload)
+                    if resp.status_code in {429, 500, 502, 503, 504} and attempt < max_attempts:
+                        time.sleep(min(2.0 ** attempt, 12.0))
+                        continue
+                    resp.raise_for_status()
+                    return resp.json()
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_exc = exc
+                if attempt < max_attempts:
+                    time.sleep(min(2.0 ** attempt, 12.0))
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
+
     def _call_gemini(self, system: str, prompt: str) -> LLMResponse:
         key = os.environ["GEMINI_API_KEY"]
         model = self.model_name
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+        # Pass key via header (never query param) so secrets never leak in error URLs/logs
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
         payload: dict[str, Any] = {
             "system_instruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.0},
         }
-        with httpx.Client(timeout=30.0) as client:
-            resp = client.post(url, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+        data = self._post_with_retry(url, payload, headers=headers)
         text = data["candidates"][0]["content"]["parts"][0]["text"]
         usage = data.get("usageMetadata", {})
         in_tok = int(usage.get("promptTokenCount", len(prompt) // 4))
