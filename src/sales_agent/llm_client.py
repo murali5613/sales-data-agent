@@ -84,22 +84,32 @@ class LLMClient:
         url: str,
         payload: dict[str, Any],
         headers: dict[str, str] | None = None,
-        max_attempts: int = 4,
+        max_attempts: int = 5,
     ) -> dict[str, Any]:
         last_exc: Exception | None = None
         for attempt in range(1, max_attempts + 1):
             try:
-                with httpx.Client(timeout=60.0) as client:
+                with httpx.Client(timeout=90.0) as client:
                     resp = client.post(url, headers=headers, json=payload)
-                    if resp.status_code in {429, 500, 502, 503, 504} and attempt < max_attempts:
-                        time.sleep(min(2.0 ** attempt, 12.0))
+                    if resp.status_code == 429 and attempt < max_attempts:
+                        retry_after = resp.headers.get("Retry-After")
+                        wait_s = float(retry_after) if retry_after and retry_after.isdigit() else 20.0 + 15.0 * (attempt - 1)
+                        print(f"    [429 rate limit] waiting {wait_s:.0f}s (attempt {attempt}/{max_attempts})...", flush=True)
+                        time.sleep(min(wait_s, 90.0))
+                        continue
+                    if resp.status_code in {500, 502, 503, 504} and attempt < max_attempts:
+                        wait_s = min(3.0 * (2 ** (attempt - 1)), 30.0)
+                        print(f"    [{resp.status_code}] retrying in {wait_s:.0f}s (attempt {attempt}/{max_attempts})...", flush=True)
+                        time.sleep(wait_s)
                         continue
                     resp.raise_for_status()
                     return resp.json()
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last_exc = exc
                 if attempt < max_attempts:
-                    time.sleep(min(2.0 ** attempt, 12.0))
+                    wait_s = min(3.0 * (2 ** (attempt - 1)), 30.0)
+                    print(f"    [timeout] retrying in {wait_s:.0f}s (attempt {attempt}/{max_attempts})...", flush=True)
+                    time.sleep(wait_s)
                     continue
                 raise
         assert last_exc is not None

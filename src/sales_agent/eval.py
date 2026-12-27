@@ -7,10 +7,11 @@ Usage:
     # Verify all 40 ground-truth SQL queries execute cleanly on olist.db:
     PYTHONPATH=src python -m sales_agent.eval --verify-gold
 
-    # Run the real live LLM benchmark:
-    export GEMINI_API_KEY="your-key"
-    export GEMINI_MODEL="gemini-3.6-flash"
-    PYTHONPATH=src python -m sales_agent.eval
+    # Run the real live LLM benchmark (rate-limit safe, auto-checkpoints every question):
+    GEMINI_API_KEY="your-key" GEMINI_MODEL="gemini-3.6-flash" PYTHONPATH=src python -m sales_agent.eval --delay 6.5
+
+    # Resume a paused or rate-limited run without re-spending completed questions:
+    GEMINI_API_KEY="your-key" GEMINI_MODEL="gemini-3.6-flash" PYTHONPATH=src python -m sales_agent.eval --resume --delay 6.5
 """
 
 from __future__ import annotations
@@ -77,8 +78,80 @@ def verify_gold_queries(questions_path: Path | None = None) -> dict[str, Any]:
     return report
 
 
-def run_benchmark(questions_path: Path | None = None, provider: str | None = None) -> dict[str, Any]:
-    """Run live LLM SQL generation across all 40 questions with and without semantic hints."""
+def _summarize(
+    model: str,
+    provider: str,
+    total_questions: int,
+    no_hints: dict[str, dict[str, Any]],
+    with_hints: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    list_a = [no_hints[k] for k in sorted(no_hints)]
+    list_b = [with_hints[k] for k in sorted(with_hints)]
+
+    def stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
+        answered = [r for r in rows if r["status"] != "llm_unavailable"]
+        passed = sum(1 for r in answered if r["passed"])
+        api_errors = len(rows) - len(answered)
+        return {
+            "passed": passed,
+            "answered": len(answered),
+            "api_errors": api_errors,
+            "accuracy_of_answered_pct": round(100.0 * passed / len(answered), 1) if answered else 0.0,
+            "accuracy_of_total_pct": round(100.0 * passed / total_questions, 1),
+        }
+
+    total_cost = sum(r.get("cost_usd", 0.0) or 0.0 for r in list_a + list_b)
+    return {
+        "model": model,
+        "provider": provider,
+        "total_questions": total_questions,
+        "total_cost_usd": round(total_cost, 5),
+        "without_semantic_hints": stats(list_a),
+        "with_semantic_hints": stats(list_b),
+        "details_without_hints": list_a,
+        "details_with_hints": list_b,
+    }
+
+
+def _eval_one(
+    qid: str,
+    question: str,
+    gold_out: Any,
+    use_hints: bool,
+    db: ReadOnlyDatabase,
+    llm: LLMClient,
+    trace_path: Path,
+) -> dict[str, Any]:
+    s = ask(
+        question=question,
+        use_semantic_guardrails=use_hints,
+        db=db,
+        llm=llm,
+        log_path=trace_path,
+    )
+    act = _first_scalar(s.get("sql_result", {})) if s.get("status") == "completed" else None
+    ok = s.get("status") == "completed" and values_match(gold_out, act)
+    return {
+        "id": qid,
+        "question": question,
+        "passed": ok,
+        "status": s.get("status"),
+        "sql": s.get("sql_query"),
+        "expected": gold_out,
+        "actual": act,
+        "error": s.get("sql_error"),
+        "steps": s.get("steps"),
+        "cost_usd": s.get("cost_usd"),
+    }
+
+
+def run_benchmark(
+    questions_path: Path | None = None,
+    provider: str | None = None,
+    delay_sec: float = 6.5,
+    resume: bool = False,
+) -> dict[str, Any]:
+    """Run live LLM SQL generation across all 40 questions with checkpointing and pacing."""
     llm = LLMClient(provider=provider)
     if llm.provider == "offline":
         raise RuntimeError(
@@ -88,98 +161,78 @@ def run_benchmark(questions_path: Path | None = None, provider: str | None = Non
         )
 
     q_path = questions_path or (EVAL_DIR / "questions_40.json")
+    out_path = EVAL_DIR / "live_results_summary.json"
     questions = json.loads(q_path.read_text())
     db = ReadOnlyDatabase()
 
     no_hints_trace = LOGS_DIR / "eval_no_hints_traces.jsonl"
     with_hints_trace = LOGS_DIR / "eval_with_hints_traces.jsonl"
-    for p in (no_hints_trace, with_hints_trace):
-        if p.exists():
-            p.unlink()
 
-    results_no_hints = []
-    results_with_hints = []
-    total_cost = 0.0
+    no_hints: dict[str, dict[str, Any]] = {}
+    with_hints: dict[str, dict[str, Any]] = {}
+    if resume and out_path.exists():
+        prev = json.loads(out_path.read_text())
+        for r in prev.get("details_without_hints", []):
+            if r.get("status") != "llm_unavailable":
+                no_hints[r["id"]] = r
+        for r in prev.get("details_with_hints", []):
+            if r.get("status") != "llm_unavailable":
+                with_hints[r["id"]] = r
+        print(f"Resuming: kept {len(no_hints)} no-hint and {len(with_hints)} with-hint completed answers.", flush=True)
+    else:
+        for p in (no_hints_trace, with_hints_trace):
+            if p.exists():
+                p.unlink()
 
+    consecutive_api_fails = 0
     for item in questions:
         qid = item["id"]
         question = item["question"]
         gold_out = _first_scalar(db.execute_query(item["gold_sql"]))
 
-        # Condition A: live LLM without semantic metric lookup
-        s_a = ask(
-            question=question,
-            use_semantic_guardrails=False,
-            db=db,
-            llm=llm,
-            log_path=no_hints_trace,
+        need_a = qid not in no_hints
+        need_b = qid not in with_hints
+        if not need_a and not need_b:
+            continue
+
+        if need_a:
+            no_hints[qid] = _eval_one(qid, question, gold_out, False, db, llm, no_hints_trace)
+            if delay_sec > 0 and need_b:
+                time.sleep(delay_sec)
+        if need_b:
+            with_hints[qid] = _eval_one(qid, question, gold_out, True, db, llm, with_hints_trace)
+
+        ra, rb = no_hints[qid], with_hints[qid]
+        print(
+            f"  [{qid}] no_hints={ra['status']}({'PASS' if ra['passed'] else 'FAIL'}) | "
+            f"with_hints={rb['status']}({'PASS' if rb['passed'] else 'FAIL'})",
+            flush=True,
         )
-        total_cost += s_a.get("cost_usd", 0.0)
-        act_a = _first_scalar(s_a.get("sql_result", {})) if s_a.get("status") == "completed" else None
-        ok_a = s_a.get("status") == "completed" and values_match(gold_out, act_a)
-        results_no_hints.append({
-            "id": qid,
-            "question": question,
-            "passed": ok_a,
-            "status": s_a.get("status"),
-            "sql": s_a.get("sql_query"),
-            "expected": gold_out,
-            "actual": act_a,
-            "error": s_a.get("sql_error"),
-            "steps": s_a.get("steps"),
-            "cost_usd": s_a.get("cost_usd"),
-        })
 
-        # Condition B: live LLM with MCP semantic metric lookup & retry on SQL error
-        s_b = ask(
-            question=question,
-            use_semantic_guardrails=True,
-            db=db,
-            llm=llm,
-            log_path=with_hints_trace,
-        )
-        total_cost += s_b.get("cost_usd", 0.0)
-        act_b = _first_scalar(s_b.get("sql_result", {})) if s_b.get("status") == "completed" else None
-        ok_b = s_b.get("status") == "completed" and values_match(gold_out, act_b)
-        results_with_hints.append({
-            "id": qid,
-            "question": question,
-            "passed": ok_b,
-            "status": s_b.get("status"),
-            "sql": s_b.get("sql_query"),
-            "expected": gold_out,
-            "actual": act_b,
-            "error": s_b.get("sql_error"),
-            "steps": s_b.get("steps"),
-            "cost_usd": s_b.get("cost_usd"),
-        })
-        print(f"  [{qid}] no_hints={s_a.get('status')}({'PASS' if ok_a else 'FAIL'}) | with_hints={s_b.get('status')}({'PASS' if ok_b else 'FAIL'})", flush=True)
-        # Abort early if provider is down/rate-limiting on the first 2 questions instead of scoring 0/40
-        if qid == "Q02" and all(r["status"] == "llm_unavailable" for r in results_no_hints):
-            raise RuntimeError(
-                f"Aborting benchmark: LLM endpoint unavailable on Q01–Q02 ({results_no_hints[0]['error']}). "
-                "Try again shortly or switch GEMINI_MODEL."
-            )
-        time.sleep(0.35)
+        # Checkpoint progress after every question
+        summary = _summarize(llm.model_name, llm.provider, len(questions), no_hints, with_hints)
+        out_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False))
 
-    n = len(questions)
-    passed_a = sum(1 for r in results_no_hints if r["passed"])
-    passed_b = sum(1 for r in results_with_hints if r["passed"])
+        if ra["status"] == "llm_unavailable" and rb["status"] == "llm_unavailable":
+            consecutive_api_fails += 1
+            if consecutive_api_fails >= 3:
+                print(
+                    "\nStopped early after 3 consecutive API failures (quota/rate limit). "
+                    "Progress is saved — re-run with `--resume --delay 10` later.",
+                    flush=True,
+                )
+                break
+        else:
+            consecutive_api_fails = 0
 
-    summary = {
-        "model": llm.model_name,
-        "provider": llm.provider,
-        "total_questions": n,
-        "total_cost_usd": round(total_cost, 5),
-        "without_semantic_hints": {"passed": passed_a, "accuracy_pct": round(100.0 * passed_a / n, 1)},
-        "with_semantic_hints": {"passed": passed_b, "accuracy_pct": round(100.0 * passed_b / n, 1)},
-        "details_without_hints": results_no_hints,
-        "details_with_hints": results_with_hints,
-    }
-    (EVAL_DIR / "live_results_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
+        if delay_sec > 0:
+            time.sleep(delay_sec)
+
+    summary = _summarize(llm.model_name, llm.provider, len(questions), no_hints, with_hints)
+    out_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False))
     print(json.dumps({
         "model": summary["model"],
-        "total_questions": n,
+        "total_questions": summary["total_questions"],
         "without_semantic_hints": summary["without_semantic_hints"],
         "with_semantic_hints": summary["with_semantic_hints"],
         "total_cost_usd": summary["total_cost_usd"],
@@ -191,11 +244,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Sales Data Agent 40-question SQL benchmark.")
     parser.add_argument("--verify-gold", action="store_true", help="Only verify ground-truth SQL runs on olist.db")
     parser.add_argument("--provider", default=None, help="Override LLM provider (gemini/openai/anthropic)")
+    parser.add_argument("--delay", type=float, default=6.5, help="Seconds to wait between LLM calls (default 6.5s)")
+    parser.add_argument("--resume", action="store_true", help="Resume from saved live_results_summary.json")
     args = parser.parse_args()
     if args.verify_gold:
         verify_gold_queries()
     else:
-        run_benchmark(provider=args.provider)
+        run_benchmark(provider=args.provider, delay_sec=args.delay, resume=args.resume)
 
 
 if __name__ == "__main__":
