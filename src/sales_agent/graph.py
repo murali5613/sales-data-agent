@@ -41,10 +41,12 @@ class AgentState(TypedDict, total=False):
 
 
 def _extract_sql(text: str) -> str:
-    match = re.search(r"```(?:sql)?\s*(.*?)```", text, re.DOTALL | re.IGNORECASE)
+    # Strip reasoning blocks emitted by local thinking models (e.g. Qwen <think>...</think>)
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
+    match = re.search(r"```(?:sql)?\s*(.*?)```", cleaned, re.DOTALL | re.IGNORECASE)
     if match:
         return match.group(1).strip()
-    return text.strip()
+    return cleaned
 
 
 def _log_tool(state: AgentState, tool: str, tool_input: Any, output_preview: Any, ok: bool = True, latency_ms: float = 0.0) -> None:

@@ -27,12 +27,15 @@ def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
 
 
 class LLMClient:
-    """Routes calls to Gemini, OpenAI, Anthropic, or offline deterministic mode."""
+    """Routes calls to Gemini, OpenAI, Anthropic, local OpenAI-compatible (LM Studio/Ollama), or offline mock."""
 
     def __init__(self, provider: str | None = None) -> None:
+        self.base_url = os.getenv("LOCAL_LLM_BASE_URL") or os.getenv("OPENAI_BASE_URL") or ""
         self.provider = (provider or os.getenv("LLM_PROVIDER", "auto")).lower()
         if self.provider == "auto":
-            if os.getenv("GEMINI_API_KEY"):
+            if self.base_url:
+                self.provider = "local"
+            elif os.getenv("GEMINI_API_KEY"):
                 self.provider = "gemini"
             elif os.getenv("OPENAI_API_KEY"):
                 self.provider = "openai"
@@ -47,6 +50,9 @@ class LLMClient:
             "gemini": os.getenv("GEMINI_MODEL", "gemini-3.6-flash"),
             "openai": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
             "anthropic": os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest"),
+            "local": os.getenv("LOCAL_LLM_MODEL", "local-model"),
+            "ollama": os.getenv("LOCAL_LLM_MODEL", "local-model"),
+            "lmstudio": os.getenv("LOCAL_LLM_MODEL", "local-model"),
             "offline": "offline-mock",
         }.get(self.provider, "offline-mock")
 
@@ -54,8 +60,8 @@ class LLMClient:
         if self.provider == "offline":
             if not fallback_text:
                 raise RuntimeError(
-                    "No LLM API key configured (GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY). "
-                    "Offline mode is only for unit tests with an explicit sql_hint."
+                    "No LLM configured. Set LOCAL_LLM_BASE_URL (e.g. LM Studio/Ollama) "
+                    "or GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY."
                 )
             in_tok = max(1, len(system + prompt) // 4)
             out_tok = max(1, len(fallback_text) // 4)
@@ -74,10 +80,55 @@ class LLMClient:
                 return self._call_openai(system, prompt)
             if self.provider == "anthropic":
                 return self._call_anthropic(system, prompt)
+            if self.provider in {"local", "ollama", "lmstudio"}:
+                return self._call_local_openai_compat(system, prompt)
         except Exception as exc:
             raise RuntimeError(f"LLM provider '{self.provider}' request failed: {exc}") from exc
 
-        return LLMResponse(fallback_text, "offline-deterministic", 0, 0, 0.0)
+        return LLMResponse(fallback_text, "offline-mock", 0, 0, 0.0)
+
+    def _resolve_local_base_url(self) -> str:
+        if self.base_url:
+            return self.base_url.rstrip("/")
+        if self.provider == "ollama":
+            return "http://127.0.0.1:11434/v1"
+        return "http://127.0.0.1:1234/v1"
+
+    def _resolve_local_model(self, base_url: str, headers: dict[str, str]) -> str:
+        configured = os.getenv("LOCAL_LLM_MODEL") or os.getenv("OPENAI_MODEL")
+        if configured:
+            return configured
+        with httpx.Client(timeout=10.0) as client:
+            r = client.get(f"{base_url}/models", headers=headers)
+            r.raise_for_status()
+            models = r.json().get("data", [])
+            if not models:
+                raise RuntimeError(f"No model loaded at {base_url}/models. Load your model first.")
+            return str(models[0]["id"])
+
+    def _call_local_openai_compat(self, system: str, prompt: str) -> LLMResponse:
+        base_url = self._resolve_local_base_url()
+        api_key = os.getenv("OPENAI_API_KEY", "local")
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        model = self._resolve_local_model(base_url, headers)
+        payload = {
+            "model": model,
+            "temperature": 0.0,
+            "max_tokens": 1024,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+        }
+        with httpx.Client(timeout=180.0) as client:
+            resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+        text = data["choices"][0]["message"]["content"]
+        usage = data.get("usage", {})
+        in_tok = int(usage.get("prompt_tokens", len(system + prompt) // 4))
+        out_tok = int(usage.get("completion_tokens", len(text) // 4))
+        return LLMResponse(text, model, in_tok, out_tok, 0.0)
 
     def _post_with_retry(
         self,

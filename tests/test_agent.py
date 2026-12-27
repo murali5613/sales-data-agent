@@ -63,7 +63,7 @@ def test_offline_without_hint_does_not_fabricate_query(tmp_path: Path):
         log_path=trace,
     )
     assert state["status"] == "llm_unavailable"
-    assert "No LLM API key" in state["answer"]
+    assert "No LLM configured" in state["answer"]
 
 
 def test_benchmark_refuses_offline_mode():
@@ -73,3 +73,10 @@ def test_benchmark_refuses_offline_mode():
 
     with pytest.raises(RuntimeError, match="live LLM API key"):
         run_benchmark(provider="offline")
+
+
+def test_extract_sql_strips_qwen_think_tags():
+    from sales_agent.graph import _extract_sql
+
+    raw = "<think>First join orders and customers.</think>\n```sql\nSELECT COUNT(*) FROM orders\n```"
+    assert _extract_sql(raw) == "SELECT COUNT(*) FROM orders"
