@@ -49,7 +49,7 @@ class LLMClient:
         return {
             "gemini": os.getenv("GEMINI_MODEL", "gemini-3.6-flash"),
             "openai": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-            "anthropic": os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest"),
+            "anthropic": os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5"),
             "local": os.getenv("LOCAL_LLM_MODEL", "local-model"),
             "ollama": os.getenv("LOCAL_LLM_MODEL", "local-model"),
             "lmstudio": os.getenv("LOCAL_LLM_MODEL", "local-model"),
