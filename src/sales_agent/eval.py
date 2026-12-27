@@ -93,14 +93,17 @@ def _summarize(
 
     def stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         answered = [r for r in rows if r["status"] != "llm_unavailable"]
-        passed = sum(1 for r in answered if r["passed"])
+        passed_fair = sum(1 for r in answered if r.get("passed_fair", r["passed"]))
+        passed_strict = sum(1 for r in answered if r.get("passed_strict", r["passed"]))
         api_errors = len(rows) - len(answered)
         return {
-            "passed": passed,
+            "passed_fair": passed_fair,
+            "fair_accuracy_pct": round(100.0 * passed_fair / total_questions, 1),
+            "passed_strict_single_col": passed_strict,
+            "strict_accuracy_pct": round(100.0 * passed_strict / total_questions, 1),
             "answered": len(answered),
             "api_errors": api_errors,
-            "accuracy_of_answered_pct": round(100.0 * passed / len(answered), 1) if answered else 0.0,
-            "accuracy_of_total_pct": round(100.0 * passed / total_questions, 1),
+            "accuracy_of_answered_pct": round(100.0 * passed_fair / len(answered), 1) if answered else 0.0,
         }
 
     total_cost = sum(r.get("cost_usd", 0.0) or 0.0 for r in list_a + list_b)
@@ -133,11 +136,14 @@ def _eval_one(
         log_path=trace_path,
     )
     act = _first_scalar(s.get("sql_result", {})) if s.get("status") == "completed" else None
-    ok = s.get("status") == "completed" and values_match(gold_out, act)
+    ok_strict = s.get("status") == "completed" and values_match(gold_out, act, allow_extra_cols=False)
+    ok_fair = s.get("status") == "completed" and values_match(gold_out, act, allow_extra_cols=True)
     return {
         "id": qid,
         "question": question,
-        "passed": ok,
+        "passed": ok_fair,
+        "passed_fair": ok_fair,
+        "passed_strict": ok_strict,
         "status": s.get("status"),
         "sql": s.get("sql_query"),
         "expected": gold_out,

@@ -4,16 +4,16 @@
   "total_questions": 40,
   "total_cost_usd": 0.0,
   "without_semantic_hints": {
-    "passed_fair": 33,
-    "fair_accuracy_pct": 82.5,
+    "passed_fair": 31,
+    "fair_accuracy_pct": 77.5,
     "passed_strict_single_col": 17,
     "strict_accuracy_pct": 42.5,
     "answered": 40,
     "api_errors": 0
   },
   "with_semantic_hints": {
-    "passed_fair": 37,
-    "fair_accuracy_pct": 92.5,
+    "passed_fair": 34,
+    "fair_accuracy_pct": 85.0,
     "passed_strict_single_col": 24,
     "strict_accuracy_pct": 60.0,
     "answered": 40,
@@ -153,10 +153,10 @@
     {
       "id": "Q09",
       "question": "What is the late delivery rate (%) among delivered orders?",
-      "passed": true,
+      "passed": false,
       "status": "completed",
       "sql": "WITH delivered AS (\n    SELECT\n        order_id,\n        order_delivered_customer_date,\n        order_estimated_delivery_date,\n        CASE\n            WHEN order_delivered_customer_date > order_estimated_delivery_date THEN 1\n            ELSE 0\n        END AS is_late\n    FROM orders\n    WHERE order_status = 'delivered'\n      AND order_delivered_customer_date IS NOT NULL\n      AND order_estimated_delivery_date IS NOT NULL\n)\nSELECT\n    COUNT(*) AS delivered_orders,\n    SUM(is_late) AS late_orders,\n    ROUND(100.0 * SUM(is_late) / COUNT(*), 2) AS late_delivery_rate_pct\nFROM delivered;",
-      "expected": 8.11,
+      "expected": 6.77,
       "actual": [
         {
           "delivered_orders": 96470,
@@ -168,7 +168,7 @@
       "steps": 4,
       "cost_usd": 0.0,
       "passed_strict": false,
-      "passed_fair": true
+      "passed_fair": false
     },
     {
       "id": "Q10",
@@ -479,7 +479,7 @@
       "passed": false,
       "status": "completed",
       "sql": "WITH rio_orders AS (\n    SELECT\n        o.order_id,\n        o.order_delivered_customer_date,\n        o.order_estimated_delivery_date\n    FROM orders o\n    JOIN customers c\n        ON c.customer_id = o.customer_id\n    WHERE LOWER(c.customer_city) = 'rio de Janeiro'\n      AND o.order_delivered_customer_date IS NOT NULL\n      AND o.order_estimated_delivery_date IS NOT NULL\n)\nSELECT\n    COUNT(*)                                                        AS delivered_orders,\n    SUM(CASE WHEN order_delivered_customer_date > order_estimated_delivery_date\n             THEN 1 ELSE 0 END)                                     AS late_orders,\n    ROUND(\n        100.0 * SUM(CASE WHEN order_delivered_customer_date > order_estimated_delivery_date\n                         THEN 1 ELSE 0 END) / COUNT(*),\n        2\n    )                                                               AS late_delivery_rate_pct\nFROM rio_orders;",
-      "expected": 13.47,
+      "expected": 12.11,
       "actual": [
         {
           "delivered_orders": 0,
@@ -496,10 +496,10 @@
     {
       "id": "Q29",
       "question": "What is the average review score for late delivered orders?",
-      "passed": true,
+      "passed": false,
       "status": "completed",
       "sql": "WITH late_orders AS (\n    SELECT o.order_id,\n           r.review_score\n    FROM orders o\n    JOIN order_reviews r\n      ON r.order_id = o.order_id\n    WHERE o.order_delivered_customer_date IS NOT NULL\n      AND o.order_estimated_delivery_date IS NOT NULL\n      AND o.order_delivered_customer_date > o.order_estimated_delivery_date\n)\nSELECT COUNT(*)                        AS late_delivered_reviews,\n       ROUND(AVG(review_score), 2)     AS avg_review_score\nFROM late_orders;",
-      "expected": 2.567,
+      "expected": 2.272,
       "actual": [
         {
           "late_delivered_reviews": 7701,
@@ -510,7 +510,7 @@
       "steps": 4,
       "cost_usd": 0.0,
       "passed_strict": false,
-      "passed_fair": true
+      "passed_fair": false
     },
     {
       "id": "Q30",
@@ -518,7 +518,7 @@
       "passed": true,
       "status": "completed",
       "sql": "SELECT\n    COUNT(*)                    AS on_time_orders_with_review,\n    ROUND(AVG(r.review_score), 2) AS avg_review_score\nFROM orders o\nJOIN order_reviews r\n      ON r.order_id = o.order_id\nWHERE o.order_delivered_customer_date IS NOT NULL\n  AND o.order_estimated_delivery_date IS NOT NULL\n  AND o.order_delivered_customer_date <= o.order_estimated_delivery_date;",
-      "expected": 4.294,
+      "expected": 4.291,
       "actual": [
         {
           "on_time_orders_with_review": 88658,
@@ -819,10 +819,10 @@
     {
       "id": "Q09",
       "question": "What is the late delivery rate (%) among delivered orders?",
-      "passed": true,
+      "passed": false,
       "status": "completed",
       "sql": "SELECT\n    100.0 * AVG(\n        CASE\n            WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date\n            THEN 1.0 ELSE 0.0\n        END\n    ) AS late_delivery_rate_pct,\n    COUNT(*) AS delivered_orders_with_dates,\n    SUM(CASE WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date THEN 1 ELSE 0 END) AS late_orders\nFROM orders o\nWHERE o.order_status = 'delivered'\n  AND o.order_delivered_customer_date IS NOT NULL\n  AND o.order_estimated_delivery_date IS NOT NULL;",
-      "expected": 8.11,
+      "expected": 6.77,
       "actual": [
         {
           "late_delivery_rate_pct": 8.112366538820359,
@@ -834,7 +834,7 @@
       "steps": 4,
       "cost_usd": 0.0,
       "passed_strict": false,
-      "passed_fair": true
+      "passed_fair": false
     },
     {
       "id": "Q10",
@@ -1124,10 +1124,10 @@
     {
       "id": "Q28",
       "question": "What is the late delivery rate (%) for orders shipped to Rio de Janeiro (RJ)?",
-      "passed": true,
+      "passed": false,
       "status": "completed",
       "sql": "WITH delivered_rj AS (\n    SELECT\n        o.order_id,\n        CASE WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date\n             THEN 1.0 ELSE 0.0 END AS is_late\n    FROM orders o\n    JOIN customers c\n        ON c.customer_id = o.customer_id\n    WHERE o.order_status = 'delivered'\n      AND o.order_delivered_customer_date IS NOT NULL\n      AND o.order_estimated_delivery_date IS NOT NULL\n      AND c.customer_state = 'RJ'\n)\nSELECT\n    COUNT(*)                                        AS delivered_orders_rj,\n    SUM(is_late)                                    AS late_orders_rj,\n    100.0 * AVG(is_late)                            AS late_delivery_rate_pct\nFROM delivered_rj;",
-      "expected": 13.47,
+      "expected": 12.11,
       "actual": [
         {
           "delivered_orders_rj": 12350,
@@ -1139,15 +1139,15 @@
       "steps": 4,
       "cost_usd": 0.0,
       "passed_strict": false,
-      "passed_fair": true
+      "passed_fair": false
     },
     {
       "id": "Q29",
       "question": "What is the average review score for late delivered orders?",
-      "passed": true,
+      "passed": false,
       "status": "completed",
       "sql": "WITH late_orders AS (\n    SELECT o.order_id\n    FROM orders o\n    WHERE o.order_status = 'delivered'\n      AND o.order_delivered_customer_date IS NOT NULL\n      AND o.order_estimated_delivery_date IS NOT NULL\n      AND o.order_delivered_customer_date > o.order_estimated_delivery_date\n),\nrev AS (\n    SELECT order_id, AVG(review_score) AS review_score\n    FROM order_reviews\n    GROUP BY order_id\n)\nSELECT\n    COUNT(*)                          AS late_orders_with_reviews,\n    AVG(rev.review_score)             AS avg_review_score_late_delivered\nFROM late_orders lo\nJOIN rev ON rev.order_id = lo.order_id;",
-      "expected": 2.567,
+      "expected": 2.272,
       "actual": [
         {
           "late_orders_with_reviews": 7661,
@@ -1158,7 +1158,7 @@
       "steps": 4,
       "cost_usd": 0.0,
       "passed_strict": false,
-      "passed_fair": true
+      "passed_fair": false
     },
     {
       "id": "Q30",
@@ -1166,7 +1166,7 @@
       "passed": true,
       "status": "completed",
       "sql": "WITH r AS (\n    SELECT order_id, AVG(review_score) AS review_score\n    FROM order_reviews\n    GROUP BY order_id\n)\nSELECT\n    COUNT(*)                AS on_time_orders_with_review,\n    AVG(r.review_score)     AS avg_review_score_on_time\nFROM r\nJOIN orders o ON o.order_id = r.order_id\nWHERE o.order_status = 'delivered'\n  AND o.order_delivered_customer_date IS NOT NULL\n  AND o.order_estimated_delivery_date IS NOT NULL\n  AND o.order_delivered_customer_date <= o.order_estimated_delivery_date;",
-      "expected": 4.294,
+      "expected": 4.291,
       "actual": [
         {
           "on_time_orders_with_review": 88163,
