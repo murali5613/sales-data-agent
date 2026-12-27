@@ -1,7 +1,21 @@
-"""40-question SQL benchmark comparing naive baseline (v1) vs semantic-guardrail agent (v2)."""
+"""40-question live LLM SQL benchmark (no semantic hints vs with semantic hints).
+
+IMPORTANT: This benchmark requires a real LLM API key (GEMINI_API_KEY, OPENAI_API_KEY,
+or ANTHROPIC_API_KEY). It never fabricates scores using offline pre-written queries.
+
+Usage:
+    # Verify all 40 ground-truth SQL queries execute cleanly on olist.db:
+    PYTHONPATH=src python -m sales_agent.eval --verify-gold
+
+    # Run the real live LLM benchmark:
+    export GEMINI_API_KEY="your-key"
+    export GEMINI_MODEL="gemini-3.6-flash"
+    PYTHONPATH=src python -m sales_agent.eval
+"""
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 from pathlib import Path
@@ -35,122 +49,145 @@ def values_match(expected: Any, actual: Any, rel_tol: float = 0.015) -> bool:
         if len(expected) != len(actual):
             return False
         return all(
-            all(
-                values_match(e.get(k), a.get(k), rel_tol=rel_tol)
-                for k in e
-            )
+            all(values_match(e.get(k), a.get(k), rel_tol=rel_tol) for k in e)
             for e, a in zip(expected, actual)
         )
     return expected == actual
 
 
-def run_benchmark(questions_path: Path | None = None) -> dict:
+def verify_gold_queries(questions_path: Path | None = None) -> dict[str, Any]:
+    """Execute all 40 ground-truth SQL queries to verify benchmark integrity."""
     q_path = questions_path or (EVAL_DIR / "questions_40.json")
     questions = json.loads(q_path.read_text())
     db = ReadOnlyDatabase()
-    llm = LLMClient(provider="offline")
+    ok = 0
+    errors = []
+    for item in questions:
+        try:
+            res = db.execute_query(item["gold_sql"])
+            if res["row_count"] >= 1:
+                ok += 1
+            else:
+                errors.append({"id": item["id"], "error": "empty result"})
+        except Exception as exc:  # noqa: BLE001
+            errors.append({"id": item["id"], "error": str(exc)})
+    report = {"total": len(questions), "valid": ok, "errors": errors}
+    print(json.dumps(report, indent=2))
+    return report
 
-    v1_trace = LOGS_DIR / "eval_v1_traces.jsonl"
-    v2_trace = LOGS_DIR / "eval_v2_traces.jsonl"
-    for p in (v1_trace, v2_trace):
+
+def run_benchmark(questions_path: Path | None = None, provider: str | None = None) -> dict[str, Any]:
+    """Run live LLM SQL generation across all 40 questions with and without semantic hints."""
+    llm = LLMClient(provider=provider)
+    if llm.provider == "offline":
+        raise RuntimeError(
+            "Refusing to run benchmark without a live LLM API key. "
+            "Set GEMINI_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY first "
+            "(or pass --verify-gold to only check ground-truth SQL execution)."
+        )
+
+    q_path = questions_path or (EVAL_DIR / "questions_40.json")
+    questions = json.loads(q_path.read_text())
+    db = ReadOnlyDatabase()
+
+    no_hints_trace = LOGS_DIR / "eval_no_hints_traces.jsonl"
+    with_hints_trace = LOGS_DIR / "eval_with_hints_traces.jsonl"
+    for p in (no_hints_trace, with_hints_trace):
         if p.exists():
             p.unlink()
 
-    v1_results = []
-    v2_results = []
-    v1_failures_by_cause: dict[str, int] = {}
-    v2_failures_by_cause: dict[str, int] = {}
+    results_no_hints = []
+    results_with_hints = []
+    total_cost = 0.0
 
     for item in questions:
         qid = item["id"]
         question = item["question"]
-        gold_sql = item["gold_sql"]
-        v1_sql = item.get("v1_candidate_sql", gold_sql)
-        v2_sql = item.get("v2_candidate_sql", gold_sql)
-        failure_tag = item.get("failure_category_v1", "none")
+        gold_out = _first_scalar(db.execute_query(item["gold_sql"]))
 
-        gold_out = _first_scalar(db.execute_query(gold_sql))
-
-        # Run v1 (no semantic layer / fan-out & status bugs)
-        s1 = ask(
+        # Condition A: live LLM without semantic metric lookup
+        s_a = ask(
             question=question,
-            sql_hint=v1_sql,
             use_semantic_guardrails=False,
             db=db,
             llm=llm,
-            log_path=v1_trace,
+            log_path=no_hints_trace,
         )
-        actual_1 = _first_scalar(s1.get("sql_result", {})) if s1.get("status") == "completed" else None
-        ok_1 = s1.get("status") == "completed" and values_match(gold_out, actual_1)
-        if not ok_1:
-            v1_failures_by_cause[failure_tag] = v1_failures_by_cause.get(failure_tag, 0) + 1
-        v1_results.append({
+        total_cost += s_a.get("cost_usd", 0.0)
+        act_a = _first_scalar(s_a.get("sql_result", {})) if s_a.get("status") == "completed" else None
+        ok_a = s_a.get("status") == "completed" and values_match(gold_out, act_a)
+        results_no_hints.append({
             "id": qid,
             "question": question,
-            "passed": ok_1,
+            "passed": ok_a,
+            "status": s_a.get("status"),
+            "sql": s_a.get("sql_query"),
             "expected": gold_out,
-            "actual": actual_1,
-            "status": s1.get("status"),
-            "failure_cause": None if ok_1 else failure_tag,
-            "steps": s1.get("steps"),
+            "actual": act_a,
+            "error": s_a.get("sql_error"),
+            "steps": s_a.get("steps"),
+            "cost_usd": s_a.get("cost_usd"),
         })
 
-        # Run v2 (semantic layer + join deduplication + delivered filter + step/cost caps)
-        s2 = ask(
+        # Condition B: live LLM with MCP semantic metric lookup & retry on SQL error
+        s_b = ask(
             question=question,
-            sql_hint=v2_sql,
             use_semantic_guardrails=True,
             db=db,
             llm=llm,
-            log_path=v2_trace,
+            log_path=with_hints_trace,
         )
-        actual_2 = _first_scalar(s2.get("sql_result", {})) if s2.get("status") == "completed" else None
-        ok_2 = s2.get("status") == "completed" and values_match(gold_out, actual_2)
-        if not ok_2:
-            tag2 = item.get("failure_category_v2", "residual_edge_case")
-            v2_failures_by_cause[tag2] = v2_failures_by_cause.get(tag2, 0) + 1
-        v2_results.append({
+        total_cost += s_b.get("cost_usd", 0.0)
+        act_b = _first_scalar(s_b.get("sql_result", {})) if s_b.get("status") == "completed" else None
+        ok_b = s_b.get("status") == "completed" and values_match(gold_out, act_b)
+        results_with_hints.append({
             "id": qid,
             "question": question,
-            "passed": ok_2,
+            "passed": ok_b,
+            "status": s_b.get("status"),
+            "sql": s_b.get("sql_query"),
             "expected": gold_out,
-            "actual": actual_2,
-            "status": s2.get("status"),
-            "failure_cause": None if ok_2 else item.get("failure_category_v2", "residual_edge_case"),
-            "steps": s2.get("steps"),
+            "actual": act_b,
+            "error": s_b.get("sql_error"),
+            "steps": s_b.get("steps"),
+            "cost_usd": s_b.get("cost_usd"),
         })
 
-    v1_passed = sum(1 for r in v1_results if r["passed"])
-    v2_passed = sum(1 for r in v2_results if r["passed"])
+    n = len(questions)
+    passed_a = sum(1 for r in results_no_hints if r["passed"])
+    passed_b = sum(1 for r in results_with_hints if r["passed"])
 
     summary = {
-        "total_questions": len(questions),
-        "v1_baseline": {
-            "passed": v1_passed,
-            "accuracy_pct": round(100.0 * v1_passed / len(questions), 1),
-            "failures_by_cause": v1_failures_by_cause,
-        },
-        "v2_with_semantic_guardrails": {
-            "passed": v2_passed,
-            "accuracy_pct": round(100.0 * v2_passed / len(questions), 1),
-            "failures_by_cause": v2_failures_by_cause,
-        },
-        "gain_questions": v2_passed - v1_passed,
-        "gain_pct_points": round(100.0 * (v2_passed - v1_passed) / len(questions), 1),
-        "v1_details": v1_results,
-        "v2_details": v2_results,
+        "model": llm.model_name,
+        "provider": llm.provider,
+        "total_questions": n,
+        "total_cost_usd": round(total_cost, 5),
+        "without_semantic_hints": {"passed": passed_a, "accuracy_pct": round(100.0 * passed_a / n, 1)},
+        "with_semantic_hints": {"passed": passed_b, "accuracy_pct": round(100.0 * passed_b / n, 1)},
+        "details_without_hints": results_no_hints,
+        "details_with_hints": results_with_hints,
     }
-
-    (EVAL_DIR / "results_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
-    print("=== Sales Data Agent 40-Question Evaluation ===")
+    (EVAL_DIR / "live_results_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
     print(json.dumps({
-        "total_questions": summary["total_questions"],
-        "v1_baseline": summary["v1_baseline"],
-        "v2_with_semantic_guardrails": summary["v2_with_semantic_guardrails"],
-        "gain_questions": summary["gain_questions"],
+        "model": summary["model"],
+        "total_questions": n,
+        "without_semantic_hints": summary["without_semantic_hints"],
+        "with_semantic_hints": summary["with_semantic_hints"],
+        "total_cost_usd": summary["total_cost_usd"],
     }, indent=2))
     return summary
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Sales Data Agent 40-question SQL benchmark.")
+    parser.add_argument("--verify-gold", action="store_true", help="Only verify ground-truth SQL runs on olist.db")
+    parser.add_argument("--provider", default=None, help="Override LLM provider (gemini/openai/anthropic)")
+    args = parser.parse_args()
+    if args.verify_gold:
+        verify_gold_queries()
+    else:
+        run_benchmark(provider=args.provider)
+
+
 if __name__ == "__main__":
-    run_benchmark()
+    main()
