@@ -1,0 +1,1351 @@
+{
+  "model": "qwen4-35b-a3b-gsq-rco-iq3_xxs",
+  "provider": "local",
+  "total_questions": 40,
+  "total_cost_usd": 0.0,
+  "without_semantic_hints": {
+    "passed_fair": 33,
+    "fair_accuracy_pct": 82.5,
+    "passed_strict_single_col": 17,
+    "strict_accuracy_pct": 42.5,
+    "answered": 40,
+    "api_errors": 0
+  },
+  "with_semantic_hints": {
+    "passed_fair": 37,
+    "fair_accuracy_pct": 92.5,
+    "passed_strict_single_col": 24,
+    "strict_accuracy_pct": 60.0,
+    "answered": 40,
+    "api_errors": 0
+  },
+  "details_without_hints": [
+    {
+      "id": "Q01",
+      "question": "How many total orders exist in the dataset?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS total_orders\nFROM orders;",
+      "expected": 99441,
+      "actual": 99441,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q02",
+      "question": "How many orders were successfully delivered?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS delivered_orders\nFROM orders\nWHERE order_status = 'delivered';",
+      "expected": 96478,
+      "actual": 96478,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q03",
+      "question": "What is the total delivered GMV (item price + freight)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT ROUND(SUM(oi.price + oi.freight_value), 2) AS total_delivered_gmv\nFROM order_items oi\nJOIN orders o ON o.order_id = oi.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 15419773.75,
+      "actual": 15419773.75,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q04",
+      "question": "What is total item revenue excluding freight for delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT ROUND(SUM(oi.price), 2) AS total_item_revenue\nFROM order_items oi\nJOIN orders o ON o.order_id = oi.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 13221498.11,
+      "actual": 13221498.11,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q05",
+      "question": "What is total freight revenue for delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    ROUND(SUM(oi.freight_value), 2) AS total_freight_revenue,\n    COUNT(DISTINCT o.order_id)      AS delivered_orders,\n    COUNT(*)                        AS delivered_order_items\nFROM order_items oi\nJOIN orders o\n    ON o.order_id = oi.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 2198275.64,
+      "actual": [
+        {
+          "total_freight_revenue": 2198275.64,
+          "delivered_orders": 96478,
+          "delivered_order_items": 110197
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q06",
+      "question": "What is the Average Order Value (AOV) for delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_revenue AS (\n    SELECT\n        o.order_id,\n        SUM(oi.price + oi.freight_value) AS order_revenue\n    FROM orders o\n    JOIN order_items oi\n        ON oi.order_id = o.order_id\n    WHERE o.order_status = 'delivered'\n    GROUP BY o.order_id\n)\nSELECT\n    COUNT(*)                                        AS delivered_orders,\n    ROUND(SUM(order_revenue), 2)                    AS total_revenue,\n    ROUND(AVG(order_revenue), 2)                    AS average_order_value\nFROM delivered_revenue;",
+      "expected": 159.83,
+      "actual": [
+        {
+          "delivered_orders": 96478,
+          "total_revenue": 15419773.75,
+          "average_order_value": 159.83
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q07",
+      "question": "How many unique customers placed at least one delivered order?",
+      "passed": false,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT o.customer_id) AS unique_customers_with_delivered_order\nFROM orders o\nWHERE o.order_status = 'delivered';",
+      "expected": 93358,
+      "actual": 96478,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    },
+    {
+      "id": "Q08",
+      "question": "What is the repeat purchase rate (%) among delivered-order customers?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_orders AS (\n    SELECT o.order_id,\n           c.customer_unique_id\n    FROM orders o\n    JOIN customers c ON c.customer_id = o.customer_id\n    WHERE o.order_status = 'delivered'\n      AND c.customer_unique_id IS NOT NULL\n),\ncustomer_orders AS (\n    SELECT customer_unique_id,\n           COUNT(order_id) AS delivered_order_count\n    FROM delivered_orders\n    GROUP BY customer_unique_id\n)\nSELECT\n    COUNT(*)                                                        AS delivered_customers,\n    SUM(CASE WHEN delivered_order_count > 1 THEN 1 ELSE 0 END)      AS repeat_customers,\n    ROUND(100.0 * SUM(CASE WHEN delivered_order_count > 1 THEN 1 ELSE 0 END) / COUNT(*), 2)\n                                                                    AS repeat_purchase_rate_pct\nFROM customer_orders;",
+      "expected": 3.0,
+      "actual": [
+        {
+          "delivered_customers": 93358,
+          "repeat_customers": 2801,
+          "repeat_purchase_rate_pct": 3.0
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q09",
+      "question": "What is the late delivery rate (%) among delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered AS (\n    SELECT\n        order_id,\n        order_delivered_customer_date,\n        order_estimated_delivery_date,\n        CASE\n            WHEN order_delivered_customer_date > order_estimated_delivery_date THEN 1\n            ELSE 0\n        END AS is_late\n    FROM orders\n    WHERE order_status = 'delivered'\n      AND order_delivered_customer_date IS NOT NULL\n      AND order_estimated_delivery_date IS NOT NULL\n)\nSELECT\n    COUNT(*) AS delivered_orders,\n    SUM(is_late) AS late_orders,\n    ROUND(100.0 * SUM(is_late) / COUNT(*), 2) AS late_delivery_rate_pct\nFROM delivered;",
+      "expected": 8.11,
+      "actual": [
+        {
+          "delivered_orders": 96470,
+          "late_orders": 7826,
+          "late_delivery_rate_pct": 8.11
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q10",
+      "question": "What is the overall order cancellation rate (%)?",
+      "passed": false,
+      "status": "completed",
+      "sql": "SELECT\n    COUNT(*) AS total_orders,\n    SUM(CASE WHEN o.order_status IN ('unavailable', 'canceled') THEN 1 ELSE 0 END) AS canceled_orders,\n    ROUND(100.0 * SUM(CASE WHEN o.order_status IN ('unavailable', 'canceled') THEN 1 ELSE 0 END) / COUNT(*), 2) AS cancellation_rate_pct\nFROM orders AS o;",
+      "expected": 0.63,
+      "actual": [
+        {
+          "total_orders": 99441,
+          "canceled_orders": 1234,
+          "cancellation_rate_pct": 1.24
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    },
+    {
+      "id": "Q11",
+      "question": "What is the average delivery time in days for delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    COUNT(*) AS delivered_orders,\n    ROUND(AVG(julianday(o.order_delivered_customer_date) - julianday(o.order_purchase_timestamp)), 2) AS avg_delivery_time_days\nFROM orders o\nWHERE o.order_status = 'delivered'\n  AND o.order_purchase_timestamp IS NOT NULL\n  AND o.order_delivered_customer_date IS NOT NULL;",
+      "expected": 12.56,
+      "actual": [
+        {
+          "delivered_orders": 96470,
+          "avg_delivery_time_days": 12.56
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q12",
+      "question": "What is the deduplicated average review score across reviewed orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH ranked_reviews AS (\n    SELECT\n        order_id,\n        review_score,\n        ROW_NUMBER() OVER (\n            PARTITION BY order_id\n            ORDER BY review_creation_date, review_id\n        ) AS rn\n    FROM order_reviews\n    WHERE order_id IS NOT NULL\n      AND review_score IS NOT NULL\n)\nSELECT\n    COUNT(*)                        AS reviewed_orders,\n    ROUND(AVG(review_score), 4)     AS avg_review_score\nFROM ranked_reviews\nWHERE rn = 1;",
+      "expected": 4.087,
+      "actual": [
+        {
+          "reviewed_orders": 98673,
+          "avg_review_score": 4.0873
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q13",
+      "question": "How many distinct sellers exist in the marketplace?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT seller_id) AS distinct_sellers\nFROM sellers;",
+      "expected": 3095,
+      "actual": 3095,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q14",
+      "question": "How many distinct products are in the catalog?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT product_id) AS distinct_product_count\nFROM products;",
+      "expected": 32951,
+      "actual": 32951,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q15",
+      "question": "Which customer state has the highest number of delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT c.customer_state,\n       COUNT(*) AS delivered_orders\nFROM orders o\nJOIN customers c\n  ON c.customer_id = o.customer_id\nWHERE o.order_status = 'delivered'\nGROUP BY c.customer_state\nORDER BY delivered_orders DESC\nLIMIT 1;",
+      "expected": "SP",
+      "actual": [
+        {
+          "customer_state": "SP",
+          "delivered_orders": 40501
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q16",
+      "question": "Which payment type accounts for the highest total payment value?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    payment_type,\n    ROUND(SUM(payment_value), 2) AS total_payment_value,\n    COUNT(*) AS payment_count\nFROM order_payments\nGROUP BY payment_type\nORDER BY total_payment_value DESC\nLIMIT 1;",
+      "expected": "credit_card",
+      "actual": [
+        {
+          "payment_type": "credit_card",
+          "total_payment_value": 12542084.19,
+          "payment_count": 76795
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q17",
+      "question": "What is the total payment value recorded across all orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT SUM(payment_value) AS total_payment_value\nFROM order_payments;",
+      "expected": 16008872.12,
+      "actual": 16008872.12,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q18",
+      "question": "What is the total GMV for the top product category (health_beauty)?",
+      "passed": false,
+      "status": "completed",
+      "sql": "WITH category_items AS (\n    SELECT\n        oi.order_id,\n        oi.order_item_id,\n        oi.price,\n        oi.freight_value\n    FROM order_items oi\n    JOIN products p\n        ON p.product_id = oi.product_id\n    WHERE p.product_category_name_english = 'health_beauty'\n)\nSELECT\n    'health_beauty' AS product_category,\n    ROUND(SUM(price), 2) AS total_gmv,\n    COUNT(DISTINCT order_id) AS distinct_orders,\n    COUNT(*) AS order_items\nFROM category_items;",
+      "expected": 1412089.53,
+      "actual": [
+        {
+          "product_category": "health_beauty",
+          "total_gmv": 1258681.34,
+          "distinct_orders": 8836,
+          "order_items": 9670
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    },
+    {
+      "id": "Q19",
+      "question": "What is the delivered GMV in Sao Paulo (SP)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_sp_orders AS (\n    SELECT o.order_id\n    FROM orders o\n    JOIN customers c\n      ON c.customer_id = o.customer_id\n    WHERE o.order_status = 'delivered'\n      AND c.customer_state = 'SP'\n)\nSELECT\n    COUNT(DISTINCT d.order_id)                       AS delivered_orders,\n    ROUND(SUM(oi.price), 2)                          AS delivered_items_gmv,\n    ROUND(SUM(oi.price + oi.freight_value), 2)       AS delivered_gmv_incl_freight\nFROM delivered_sp_orders d\nJOIN order_items oi\n  ON oi.order_id = d.order_id;",
+      "expected": 5769703.15,
+      "actual": [
+        {
+          "delivered_orders": 40501,
+          "delivered_items_gmv": 5067633.16,
+          "delivered_gmv_incl_freight": 5769703.15
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q20",
+      "question": "How many delivered orders had a 1-star review?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT o.order_id) AS delivered_orders_with_1_star_review\nFROM orders o\nJOIN order_reviews r ON r.order_id = o.order_id\nWHERE o.order_status = 'delivered'\n  AND r.review_score = 1;",
+      "expected": 9313,
+      "actual": 9381,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q21",
+      "question": "How many delivered orders had a 5-star review?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT o.order_id) AS delivered_5_star_orders\nFROM orders o\nJOIN order_reviews r ON r.order_id = o.order_id\nWHERE o.order_status = 'delivered'\n  AND r.review_score = 5;",
+      "expected": 56704,
+      "actual": 56817,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q22",
+      "question": "How many orders were placed in calendar year 2017?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS orders_2017\nFROM orders\nWHERE order_purchase_timestamp >= '2017-01-01'\n  AND order_purchase_timestamp < '2018-01-01';",
+      "expected": 45101,
+      "actual": 45101,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q23",
+      "question": "How many orders were placed in calendar year 2018?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS orders_2018\nFROM orders\nWHERE order_purchase_timestamp >= '2018-01-01'\n  AND order_purchase_timestamp < '2019-01-01';",
+      "expected": 54011,
+      "actual": 54011,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q24",
+      "question": "Which month had the highest number of delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_orders AS (\n    SELECT strftime('%Y-%m', order_purchase_timestamp) AS order_month\n    FROM orders\n    WHERE order_status = 'delivered'\n      AND order_purchase_timestamp IS NOT NULL\n)\nSELECT\n    order_month,\n    COUNT(*) AS delivered_orders\nFROM delivered_orders\nGROUP BY order_month\nORDER BY delivered_orders DESC, order_month\nLIMIT 1;",
+      "expected": "2017-11",
+      "actual": [
+        {
+          "order_month": "2017-11",
+          "delivered_orders": 7289
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q25",
+      "question": "What is the delivered GMV in November 2017 (Black Friday month)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_nov2017 AS (\n    SELECT o.order_id\n    FROM orders o\n    WHERE o.order_status = 'delivered'\n      AND o.order_purchase_timestamp >= '2017-11-01'\n      AND o.order_purchase_timestamp <  '2017-12-01'\n)\nSELECT\n    ROUND(SUM(oi.price), 2)                    AS delivered_gmv,\n    ROUND(SUM(oi.price + oi.freight_value), 2) AS delivered_gmv_incl_freight,\n    COUNT(DISTINCT d.order_id)                 AS delivered_orders\nFROM delivered_nov2017 d\nJOIN order_items oi\n  ON oi.order_id = d.order_id;",
+      "expected": 1153364.2,
+      "actual": [
+        {
+          "delivered_gmv": 987765.37,
+          "delivered_gmv_incl_freight": 1153364.2,
+          "delivered_orders": 7289
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q26",
+      "question": "What is the average number of credit card installments across credit card payments?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT AVG(payment_installments) AS avg_credit_card_installments\nFROM order_payments\nWHERE payment_type = 'credit_card';",
+      "expected": 3.51,
+      "actual": 3.507155413763917,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q27",
+      "question": "How many sellers are located in Sao Paulo state (SP)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS seller_count\nFROM sellers\nWHERE seller_state = 'SP';",
+      "expected": 1849,
+      "actual": 1849,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q28",
+      "question": "What is the late delivery rate (%) for orders shipped to Rio de Janeiro (RJ)?",
+      "passed": false,
+      "status": "completed",
+      "sql": "WITH rio_orders AS (\n    SELECT\n        o.order_id,\n        o.order_delivered_customer_date,\n        o.order_estimated_delivery_date\n    FROM orders o\n    JOIN customers c\n        ON c.customer_id = o.customer_id\n    WHERE LOWER(c.customer_city) = 'rio de Janeiro'\n      AND o.order_delivered_customer_date IS NOT NULL\n      AND o.order_estimated_delivery_date IS NOT NULL\n)\nSELECT\n    COUNT(*)                                                        AS delivered_orders,\n    SUM(CASE WHEN order_delivered_customer_date > order_estimated_delivery_date\n             THEN 1 ELSE 0 END)                                     AS late_orders,\n    ROUND(\n        100.0 * SUM(CASE WHEN order_delivered_customer_date > order_estimated_delivery_date\n                         THEN 1 ELSE 0 END) / COUNT(*),\n        2\n    )                                                               AS late_delivery_rate_pct\nFROM rio_orders;",
+      "expected": 13.47,
+      "actual": [
+        {
+          "delivered_orders": 0,
+          "late_orders": null,
+          "late_delivery_rate_pct": null
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    },
+    {
+      "id": "Q29",
+      "question": "What is the average review score for late delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH late_orders AS (\n    SELECT o.order_id,\n           r.review_score\n    FROM orders o\n    JOIN order_reviews r\n      ON r.order_id = o.order_id\n    WHERE o.order_delivered_customer_date IS NOT NULL\n      AND o.order_estimated_delivery_date IS NOT NULL\n      AND o.order_delivered_customer_date > o.order_estimated_delivery_date\n)\nSELECT COUNT(*)                        AS late_delivered_reviews,\n       ROUND(AVG(review_score), 2)     AS avg_review_score\nFROM late_orders;",
+      "expected": 2.567,
+      "actual": [
+        {
+          "late_delivered_reviews": 7701,
+          "avg_review_score": 2.57
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q30",
+      "question": "What is the average review score for on-time delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    COUNT(*)                    AS on_time_orders_with_review,\n    ROUND(AVG(r.review_score), 2) AS avg_review_score\nFROM orders o\nJOIN order_reviews r\n      ON r.order_id = o.order_id\nWHERE o.order_delivered_customer_date IS NOT NULL\n  AND o.order_estimated_delivery_date IS NOT NULL\n  AND o.order_delivered_customer_date <= o.order_estimated_delivery_date;",
+      "expected": 4.294,
+      "actual": [
+        {
+          "on_time_orders_with_review": 88658,
+          "avg_review_score": 4.29
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q31",
+      "question": "How many delivered orders contained more than 1 item?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS multi_item_delivered_orders\nFROM (\n    SELECT o.order_id\n    FROM orders o\n    JOIN order_items oi ON oi.order_id = o.order_id\n    WHERE o.order_status = 'delivered'\n    GROUP BY o.order_id\n    HAVING COUNT(DISTINCT oi.order_item_id) > 1\n) AS multi_item_orders;",
+      "expected": 9635,
+      "actual": 9635,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q32",
+      "question": "What is the average number of items per delivered order?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered AS (\n    SELECT order_id\n    FROM orders\n    WHERE order_status = 'delivered'\n),\nitem_counts AS (\n    SELECT order_id, COUNT(*) AS item_count\n    FROM order_items\n    GROUP BY order_id\n)\nSELECT ROUND(AVG(ic.item_count), 2) AS avg_items_per_delivered_order,\n       COUNT(*) AS delivered_orders_with_items\nFROM item_counts ic\nJOIN delivered d ON d.order_id = ic.order_id;",
+      "expected": 1.142,
+      "actual": [
+        {
+          "avg_items_per_delivered_order": 1.14,
+          "delivered_orders_with_items": 96478
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q33",
+      "question": "How many payment rows used boleto as payment type?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS boleto_payment_rows\nFROM order_payments\nWHERE payment_type = 'boleto';",
+      "expected": 19784,
+      "actual": 19784,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q34",
+      "question": "What percentage of delivered orders used a voucher in payment?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_orders AS (\n    SELECT DISTINCT o.order_id\n    FROM orders o\n    WHERE o.order_status = 'delivered'\n),\nvoucher_orders AS (\n    SELECT DISTINCT p.order_id\n    FROM order_payments p\n    WHERE LOWER(TRIM(p.payment_type)) = 'voucher'\n)\nSELECT\n    COUNT(*)                                                              AS delivered_orders,\n    COUNT(v.order_id)                                                      AS delivered_orders_with_voucher,\n    ROUND(100.0 * COUNT(v.order_id) / NULLIF(COUNT(*), 0), 2)              AS pct_delivered_orders_with_voucher\nFROM delivered_orders d\nLEFT JOIN voucher_orders v\n       ON v.order_id = d.order_id;",
+      "expected": 3.81,
+      "actual": [
+        {
+          "delivered_orders": 96478,
+          "delivered_orders_with_voucher": 3679,
+          "pct_delivered_orders_with_voucher": 3.81
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q35",
+      "question": "How many distinct English product categories exist?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT product_category_name_english) AS distinct_english_categories\nFROM products;",
+      "expected": 71,
+      "actual": 71,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q36",
+      "question": "Which English product category generated the highest total item revenue?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH item_revenue AS (\n    SELECT\n        COALESCE(p.product_category_name_english, 'unknown') AS category_en,\n        SUM(oi.price) AS total_revenue,\n        COUNT(*) AS items_sold\n    FROM order_items oi\n    LEFT JOIN products p\n        ON p.product_id = oi.product_id\n    GROUP BY COALESCE(p.product_category_name_english, 'unknown')\n)\nSELECT\n    category_en,\n    ROUND(total_revenue, 2) AS total_item_revenue,\n    items_sold\nFROM item_revenue\nORDER BY total_item_revenue DESC\nLIMIT 1;",
+      "expected": "health_beauty",
+      "actual": [
+        {
+          "category_en": "health_beauty",
+          "total_item_revenue": 1258681.34,
+          "items_sold": 9670
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q37",
+      "question": "What is the maximum single-item price among delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT MAX(oi.price) AS max_single_item_price\nFROM order_items oi\nJOIN orders o ON o.order_id = oi.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 6735.0,
+      "actual": 6735.0,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q38",
+      "question": "What is the share (%) of total delivered GMV from Sao Paulo (SP) customers?",
+      "passed": false,
+      "status": "completed",
+      "sql": "WITH delivered_orders AS (\n    SELECT o.order_id, o.customer_id\n    FROM orders o\n    WHERE o.order_status = 'delivered'\n),\norder_gmv AS (\n    SELECT order_id, SUM(price) AS gmv\n    FROM order_items\n    GROUP BY order_id\n)\nSELECT\n    ROUND(\n        100.0 * SUM(CASE\n                        WHEN LOWER(c.customer_city) = 'sao paulo' AND UPPER(c.customer_state) = 'SP'\n                        THEN g.gmv ELSE 0 END)\n        / SUM(g.gmv),\n    2) AS sao_paulo_sp_share_of_delivered_gmv_pct\nFROM delivered_orders d\nJOIN order_gmv g ON g.order_id = d.order_id\nJOIN customers c ON c.customer_id = d.customer_id;",
+      "expected": 37.42,
+      "actual": 14.06,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    },
+    {
+      "id": "Q39",
+      "question": "How many unique customers placed 3 or more delivered orders?",
+      "passed": false,
+      "status": "completed",
+      "sql": "WITH delivered_orders AS (\n    SELECT customer_id,\n           COUNT(*) AS delivered_order_count\n    FROM orders\n    WHERE order_status = 'delivered'\n      AND customer_id IS NOT NULL\n    GROUP BY customer_id\n)\nSELECT COUNT(*) AS customers_with_3_plus_delivered_orders\nFROM delivered_orders\nWHERE delivered_order_count >= 3;",
+      "expected": 228,
+      "actual": 0,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    },
+    {
+      "id": "Q40",
+      "question": "What is the median-like freight-to-price ratio (%) on delivered orders?",
+      "passed": false,
+      "status": "completed",
+      "sql": "WITH delivered_orders AS (\n    SELECT o.order_id\n    FROM orders o\n    WHERE o.order_status = 'delivered'\n),\nper_order AS (\n    SELECT oi.order_id,\n           SUM(oi.price)         AS order_price,\n           SUM(oi.freight_value) AS order_freight\n    FROM order_items oi\n    JOIN delivered_orders d ON d.order_id = oi.order_id\n    GROUP BY oi.order_id\n    HAVING SUM(oi.price) > 0\n),\nratios AS (\n    SELECT (order_freight / order_price) * 100.0 AS freight_pct,\n           ROW_NUMBER() OVER (ORDER BY (order_freight / order_price) * 100.0) AS rn,\n           COUNT(*)     OVER () AS n\n    FROM per_order\n)\nSELECT\n    COUNT(*)                                        AS delivered_orders_with_items,\n    ROUND(AVG(freight_pct), 2)                      AS mean_freight_pct,\n    ROUND(AVG(CASE WHEN rn IN ((n + 1) / 2, (n + 2) / 2) THEN freight_pct END), 2)\n                                                    AS median_freight_pct,\n    ROUND(MIN(freight_pct), 2)                      AS min_freight_pct,\n    ROUND(MAX(freight_pct), 2)                      AS max_freight_pct\nFROM ratios;",
+      "expected": 16.63,
+      "actual": [
+        {
+          "delivered_orders_with_items": 96478,
+          "mean_freight_pct": 30.84,
+          "median_freight_pct": 22.44,
+          "min_freight_pct": 0.0,
+          "max_freight_pct": 2144.71
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    }
+  ],
+  "details_with_hints": [
+    {
+      "id": "Q01",
+      "question": "How many total orders exist in the dataset?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS total_orders\nFROM orders;",
+      "expected": 99441,
+      "actual": 99441,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q02",
+      "question": "How many orders were successfully delivered?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS delivered_orders\nFROM orders\nWHERE order_status = 'delivered';",
+      "expected": 96478,
+      "actual": 96478,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q03",
+      "question": "What is the total delivered GMV (item price + freight)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT SUM(oi.price + oi.freight_value) AS total_delivered_gmv\nFROM order_items oi\nJOIN orders o ON o.order_id = oi.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 15419773.75,
+      "actual": 15419773.75,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q04",
+      "question": "What is total item revenue excluding freight for delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT SUM(oi.price) AS total_item_revenue\nFROM order_items oi\nJOIN orders o ON o.order_id = oi.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 13221498.11,
+      "actual": 13221498.11,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q05",
+      "question": "What is total freight revenue for delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT SUM(oi.freight_value) AS total_freight_revenue\nFROM order_items oi\nJOIN orders o ON o.order_id = oi.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 2198275.64,
+      "actual": 2198275.64,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q06",
+      "question": "What is the Average Order Value (AOV) for delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT SUM(oi.price + oi.freight_value) / COUNT(DISTINCT o.order_id) AS average_order_value\nFROM orders o\nJOIN order_items oi ON oi.order_id = o.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 159.83,
+      "actual": 159.82683876116835,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q07",
+      "question": "How many unique customers placed at least one delivered order?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT c.customer_unique_id) AS unique_customers_with_delivered_order\nFROM orders o\nJOIN customers c ON c.customer_id = o.customer_id\nWHERE o.order_status = 'delivered';",
+      "expected": 93358,
+      "actual": 93358,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q08",
+      "question": "What is the repeat purchase rate (%) among delivered-order customers?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_customers AS (\n    SELECT c.customer_unique_id\n    FROM orders o\n    JOIN customers c ON c.customer_id = o.customer_id\n    WHERE o.order_status = 'delivered'\n      AND c.customer_unique_id IS NOT NULL\n),\norder_counts AS (\n    SELECT customer_unique_id,\n           COUNT(*) AS orders_placed\n    FROM delivered_customers\n    GROUP BY customer_unique_id\n)\nSELECT\n    100.0 * COUNT(DISTINCT CASE WHEN orders_placed >= 2 THEN customer_unique_id END)\n        / COUNT(DISTINCT customer_unique_id) AS repeat_purchase_rate_pct,\n    COUNT(DISTINCT customer_unique_id) AS distinct_customers,\n    COUNT(DISTINCT CASE WHEN orders_placed >= 2 THEN customer_unique_id END) AS repeat_customers\nFROM order_counts;",
+      "expected": 3.0,
+      "actual": [
+        {
+          "repeat_purchase_rate_pct": 3.0002784978255748,
+          "distinct_customers": 93358,
+          "repeat_customers": 2801
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q09",
+      "question": "What is the late delivery rate (%) among delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    100.0 * AVG(\n        CASE\n            WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date\n            THEN 1.0 ELSE 0.0\n        END\n    ) AS late_delivery_rate_pct,\n    COUNT(*) AS delivered_orders_with_dates,\n    SUM(CASE WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date THEN 1 ELSE 0 END) AS late_orders\nFROM orders o\nWHERE o.order_status = 'delivered'\n  AND o.order_delivered_customer_date IS NOT NULL\n  AND o.order_estimated_delivery_date IS NOT NULL;",
+      "expected": 8.11,
+      "actual": [
+        {
+          "late_delivery_rate_pct": 8.112366538820359,
+          "delivered_orders_with_dates": 96470,
+          "late_orders": 7826
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q10",
+      "question": "What is the overall order cancellation rate (%)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT 100.0 * SUM(CASE WHEN order_status = 'canceled' THEN 1.0 ELSE 0.0 END) / COUNT(*) AS order_cancellation_rate_pct\nFROM orders;",
+      "expected": 0.63,
+      "actual": 0.6285133898492573,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q11",
+      "question": "What is the average delivery time in days for delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    ROUND(AVG(julianday(order_delivered_customer_date) - julianday(order_purchase_timestamp)), 2) AS avg_delivery_time_days,\n    COUNT(*) AS delivered_orders_with_delivery_date\nFROM orders\nWHERE order_status = 'delivered'\n  AND order_delivered_customer_date IS NOT NULL\n  AND order_purchase_timestamp IS NOT NULL;",
+      "expected": 12.56,
+      "actual": [
+        {
+          "avg_delivery_time_days": 12.56,
+          "delivered_orders_with_delivery_date": 96470
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q12",
+      "question": "What is the deduplicated average review score across reviewed orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH r AS (\n  SELECT order_id, AVG(review_score) AS review_score\n  FROM order_reviews\n  GROUP BY order_id\n)\nSELECT AVG(review_score) AS avg_review_score\nFROM r;",
+      "expected": 4.087,
+      "actual": 4.0867934152875325,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q13",
+      "question": "How many distinct sellers exist in the marketplace?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT seller_id) AS distinct_sellers\nFROM sellers;",
+      "expected": 3095,
+      "actual": 3095,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q14",
+      "question": "How many distinct products are in the catalog?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT product_id) AS distinct_products\nFROM products;",
+      "expected": 32951,
+      "actual": 32951,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q15",
+      "question": "Which customer state has the highest number of delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT c.customer_state,\n       COUNT(DISTINCT o.order_id) AS delivered_orders\nFROM orders o\nJOIN customers c ON c.customer_id = o.customer_id\nWHERE o.order_status = 'delivered'\nGROUP BY c.customer_state\nORDER BY delivered_orders DESC\nLIMIT 1;",
+      "expected": "SP",
+      "actual": [
+        {
+          "customer_state": "SP",
+          "delivered_orders": 40501
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q16",
+      "question": "Which payment type accounts for the highest total payment value?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    payment_type,\n    SUM(payment_value) AS total_payment_value,\n    COUNT(*) AS payment_count\nFROM order_payments\nGROUP BY payment_type\nORDER BY total_payment_value DESC\nLIMIT 1;",
+      "expected": "credit_card",
+      "actual": [
+        {
+          "payment_type": "credit_card",
+          "total_payment_value": 12542084.19,
+          "payment_count": 76795
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q17",
+      "question": "What is the total payment value recorded across all orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT SUM(payment_value) AS total_payment_value\nFROM order_payments;",
+      "expected": 16008872.12,
+      "actual": 16008872.12,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q18",
+      "question": "What is the total GMV for the top product category (health_beauty)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    p.product_category_name_english AS product_category,\n    ROUND(SUM(oi.price + oi.freight_value), 2) AS total_gmv,\n    COUNT(DISTINCT o.order_id) AS distinct_orders,\n    COUNT(*) AS items_sold\nFROM order_items oi\nJOIN orders o\n    ON o.order_id = oi.order_id\nJOIN products p\n    ON p.product_id = oi.product_id\nWHERE o.order_status = 'delivered'\n  AND p.product_category_name_english = 'health_beauty'\nGROUP BY p.product_category_name_english;",
+      "expected": 1412089.53,
+      "actual": [
+        {
+          "product_category": "health_beauty",
+          "total_gmv": 1412089.53,
+          "distinct_orders": 8647,
+          "items_sold": 9465
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q19",
+      "question": "What is the delivered GMV in Sao Paulo (SP)?",
+      "passed": false,
+      "status": "completed",
+      "sql": "SELECT\n    ROUND(SUM(oi.price + oi.freight_value), 2) AS delivered_gmv_sao_paulo_sp,\n    COUNT(DISTINCT o.order_id)                 AS delivered_orders\nFROM order_items oi\nJOIN orders    o ON o.order_id    = oi.order_id\nJOIN customers c ON c.customer_id = o.customer_id\nWHERE o.order_status = 'delivered'\n  AND c.customer_city = 'sao paulo'\n  AND c.customer_state = 'SP';",
+      "expected": 5769703.15,
+      "actual": [
+        {
+          "delivered_gmv_sao_paulo_sp": 2107960.17,
+          "delivered_orders": 15045
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    },
+    {
+      "id": "Q20",
+      "question": "How many delivered orders had a 1-star review?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT o.order_id) AS delivered_orders_with_1_star_review\nFROM orders o\nJOIN order_reviews r\n  ON r.order_id = o.order_id\nWHERE o.order_status = 'delivered'\n  AND r.review_score = 1;",
+      "expected": 9313,
+      "actual": 9381,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q21",
+      "question": "How many delivered orders had a 5-star review?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS delivered_5_star_orders\nFROM orders o\nJOIN (\n    SELECT DISTINCT order_id\n    FROM order_reviews\n    WHERE review_score = 5\n) r ON r.order_id = o.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 56704,
+      "actual": 56817,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q22",
+      "question": "How many orders were placed in calendar year 2017?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS orders_2017\nFROM orders\nWHERE order_purchase_timestamp >= '2017-01-01'\n  AND order_purchase_timestamp < '2018-01-01';",
+      "expected": 45101,
+      "actual": 45101,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q23",
+      "question": "How many orders were placed in calendar year 2018?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS orders_2018\nFROM orders\nWHERE order_purchase_timestamp >= '2018-01-01'\n  AND order_purchase_timestamp <  '2019-01-01';",
+      "expected": 54011,
+      "actual": 54011,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q24",
+      "question": "Which month had the highest number of delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_orders AS (\n    SELECT\n        strftime('%Y-%m', order_purchase_timestamp) AS order_month,\n        COUNT(DISTINCT order_id) AS delivered_orders\n    FROM orders\n    WHERE order_status = 'delivered'\n      AND order_purchase_timestamp IS NOT NULL\n    GROUP BY strftime('%Y-%m', order_purchase_timestamp)\n)\nSELECT\n    order_month,\n    delivered_orders\nFROM delivered_orders\nORDER BY delivered_orders DESC, order_month ASC\nLIMIT 1;",
+      "expected": "2017-11",
+      "actual": [
+        {
+          "order_month": "2017-11",
+          "delivered_orders": 7289
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q25",
+      "question": "What is the delivered GMV in November 2017 (Black Friday month)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    ROUND(SUM(oi.price + oi.freight_value), 2) AS delivered_gmv_nov_2017\nFROM orders o\nJOIN order_items oi ON oi.order_id = o.order_id\nWHERE o.order_status = 'delivered'\n  AND o.order_purchase_timestamp >= '2017-11-01'\n  AND o.order_purchase_timestamp <  '2017-12-01';",
+      "expected": 1153364.2,
+      "actual": 1153364.2,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q26",
+      "question": "What is the average number of credit card installments across credit card payments?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT AVG(payment_installments) AS avg_credit_card_installments\nFROM order_payments\nWHERE payment_type = 'credit_card';",
+      "expected": 3.51,
+      "actual": 3.507155413763917,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q27",
+      "question": "How many sellers are located in Sao Paulo state (SP)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS seller_count\nFROM sellers\nWHERE seller_state = 'SP';",
+      "expected": 1849,
+      "actual": 1849,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q28",
+      "question": "What is the late delivery rate (%) for orders shipped to Rio de Janeiro (RJ)?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_rj AS (\n    SELECT\n        o.order_id,\n        CASE WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date\n             THEN 1.0 ELSE 0.0 END AS is_late\n    FROM orders o\n    JOIN customers c\n        ON c.customer_id = o.customer_id\n    WHERE o.order_status = 'delivered'\n      AND o.order_delivered_customer_date IS NOT NULL\n      AND o.order_estimated_delivery_date IS NOT NULL\n      AND c.customer_state = 'RJ'\n)\nSELECT\n    COUNT(*)                                        AS delivered_orders_rj,\n    SUM(is_late)                                    AS late_orders_rj,\n    100.0 * AVG(is_late)                            AS late_delivery_rate_pct\nFROM delivered_rj;",
+      "expected": 13.47,
+      "actual": [
+        {
+          "delivered_orders_rj": 12350,
+          "late_orders_rj": 1664.0,
+          "late_delivery_rate_pct": 13.473684210526315
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q29",
+      "question": "What is the average review score for late delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH late_orders AS (\n    SELECT o.order_id\n    FROM orders o\n    WHERE o.order_status = 'delivered'\n      AND o.order_delivered_customer_date IS NOT NULL\n      AND o.order_estimated_delivery_date IS NOT NULL\n      AND o.order_delivered_customer_date > o.order_estimated_delivery_date\n),\nrev AS (\n    SELECT order_id, AVG(review_score) AS review_score\n    FROM order_reviews\n    GROUP BY order_id\n)\nSELECT\n    COUNT(*)                          AS late_orders_with_reviews,\n    AVG(rev.review_score)             AS avg_review_score_late_delivered\nFROM late_orders lo\nJOIN rev ON rev.order_id = lo.order_id;",
+      "expected": 2.567,
+      "actual": [
+        {
+          "late_orders_with_reviews": 7661,
+          "avg_review_score_late_delivered": 2.566505678109907
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q30",
+      "question": "What is the average review score for on-time delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH r AS (\n    SELECT order_id, AVG(review_score) AS review_score\n    FROM order_reviews\n    GROUP BY order_id\n)\nSELECT\n    COUNT(*)                AS on_time_orders_with_review,\n    AVG(r.review_score)     AS avg_review_score_on_time\nFROM r\nJOIN orders o ON o.order_id = r.order_id\nWHERE o.order_status = 'delivered'\n  AND o.order_delivered_customer_date IS NOT NULL\n  AND o.order_estimated_delivery_date IS NOT NULL\n  AND o.order_delivered_customer_date <= o.order_estimated_delivery_date;",
+      "expected": 4.294,
+      "actual": [
+        {
+          "on_time_orders_with_review": 88163,
+          "avg_review_score_on_time": 4.294292012144172
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q31",
+      "question": "How many delivered orders contained more than 1 item?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS multi_item_delivered_orders\nFROM (\n    SELECT o.order_id\n    FROM orders o\n    JOIN order_items oi ON oi.order_id = o.order_id\n    WHERE o.order_status = 'delivered'\n    GROUP BY o.order_id\n    HAVING COUNT(DISTINCT oi.order_item_id) > 1\n) AS multi_item_orders;",
+      "expected": 9635,
+      "actual": 9635,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q32",
+      "question": "What is the average number of items per delivered order?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT\n    CAST(COUNT(*) AS REAL) / COUNT(DISTINCT o.order_id) AS avg_items_per_delivered_order,\n    COUNT(*) AS total_items,\n    COUNT(DISTINCT o.order_id) AS delivered_orders\nFROM orders o\nJOIN order_items oi ON oi.order_id = o.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 1.142,
+      "actual": [
+        {
+          "avg_items_per_delivered_order": 1.1421982213561641,
+          "total_items": 110197,
+          "delivered_orders": 96478
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q33",
+      "question": "How many payment rows used boleto as payment type?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(*) AS boleto_payment_rows\nFROM order_payments\nWHERE payment_type = 'boleto';",
+      "expected": 19784,
+      "actual": 19784,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q34",
+      "question": "What percentage of delivered orders used a voucher in payment?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH pay AS (\n    SELECT\n        order_id,\n        MAX(CASE WHEN payment_type = 'voucher' THEN 1 ELSE 0 END) AS has_voucher\n    FROM order_payments\n    GROUP BY order_id\n)\nSELECT\n    COUNT(*) AS delivered_orders,\n    SUM(p.has_voucher) AS delivered_orders_with_voucher,\n    100.0 * SUM(p.has_voucher) / COUNT(*) AS pct_voucher_orders\nFROM orders o\nJOIN pay p ON p.order_id = o.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 3.81,
+      "actual": [
+        {
+          "delivered_orders": 96477,
+          "delivered_orders_with_voucher": 3679,
+          "pct_voucher_orders": 3.813344113104678
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q35",
+      "question": "How many distinct English product categories exist?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT COUNT(DISTINCT product_category_name_english) AS distinct_english_categories\nFROM products;",
+      "expected": 71,
+      "actual": 71,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q36",
+      "question": "Which English product category generated the highest total item revenue?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH item_revenue AS (\n    SELECT\n        p.product_category_name_english AS category_english,\n        SUM(oi.price) AS item_revenue\n    FROM order_items oi\n    JOIN orders o\n        ON o.order_id = oi.order_id\n    JOIN products p\n        ON p.product_id = oi.product_id\n    WHERE o.order_status = 'delivered'\n      AND p.product_category_name_english IS NOT NULL\n    GROUP BY p.product_category_name_english\n)\nSELECT\n    category_english,\n    ROUND(item_revenue, 2) AS item_revenue\nFROM item_revenue\nORDER BY item_revenue DESC\nLIMIT 1;",
+      "expected": "health_beauty",
+      "actual": [
+        {
+          "category_english": "health_beauty",
+          "item_revenue": 1233131.72
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": true
+    },
+    {
+      "id": "Q37",
+      "question": "What is the maximum single-item price among delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "SELECT MAX(oi.price) AS max_single_item_price\nFROM order_items oi\nJOIN orders o ON o.order_id = oi.order_id\nWHERE o.order_status = 'delivered';",
+      "expected": 6735.0,
+      "actual": 6735.0,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q38",
+      "question": "What is the share (%) of total delivered GMV from Sao Paulo (SP) customers?",
+      "passed": false,
+      "status": "completed",
+      "sql": "WITH delivered_gmv AS (\n    SELECT\n        c.customer_city,\n        c.customer_state,\n        oi.price + oi.freight_value AS item_gmv\n    FROM order_items oi\n    JOIN orders o    ON o.order_id = oi.order_id\n    JOIN customers c ON c.customer_id = o.customer_id\n    WHERE o.order_status = 'delivered'\n)\nSELECT\n    ROUND(\n        100.0 * SUM(CASE WHEN customer_city = 'sao paulo' AND customer_state = 'SP'\n                         THEN item_gmv ELSE 0.0 END)\n        / SUM(item_gmv),\n    2) AS sao_paulo_gmv_share_pct,\n    ROUND(SUM(CASE WHEN customer_city = 'sao paulo' AND customer_state = 'SP'\n                   THEN item_gmv ELSE 0.0 END), 2) AS sao_paulo_gmv,\n    ROUND(SUM(item_gmv), 2) AS total_delivered_gmv\nFROM delivered_gmv;",
+      "expected": 37.42,
+      "actual": [
+        {
+          "sao_paulo_gmv_share_pct": 13.67,
+          "sao_paulo_gmv": 2107960.17,
+          "total_delivered_gmv": 15419773.75
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    },
+    {
+      "id": "Q39",
+      "question": "How many unique customers placed 3 or more delivered orders?",
+      "passed": true,
+      "status": "completed",
+      "sql": "WITH delivered_orders AS (\n    SELECT o.order_id, o.customer_id\n    FROM orders o\n    WHERE o.order_status = 'delivered'\n),\ncustomer_order_counts AS (\n    SELECT\n        c.customer_unique_id,\n        COUNT(DISTINCT d.order_id) AS delivered_order_count\n    FROM delivered_orders d\n    JOIN customers c\n        ON c.customer_id = d.customer_id\n    GROUP BY c.customer_unique_id\n)\nSELECT COUNT(*) AS customers_with_3_plus_delivered_orders\nFROM customer_order_counts\nWHERE delivered_order_count >= 3;",
+      "expected": 228,
+      "actual": 228,
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": true,
+      "passed_fair": true
+    },
+    {
+      "id": "Q40",
+      "question": "What is the median-like freight-to-price ratio (%) on delivered orders?",
+      "passed": false,
+      "status": "completed",
+      "sql": "WITH item_ratios AS (\n    SELECT (oi.freight_value / oi.price) * 100.0 AS freight_to_price_pct\n    FROM order_items oi\n    JOIN orders o ON o.order_id = oi.order_id\n    WHERE o.order_status = 'delivered'\n      AND oi.price > 0\n      AND oi.freight_value IS NOT NULL\n),\nranked AS (\n    SELECT\n        freight_to_price_pct,\n        ROW_NUMBER() OVER (ORDER BY freight_to_price_pct) AS rn,\n        COUNT(*)     OVER ()                             AS n\n    FROM item_ratios\n)\nSELECT\n    COUNT(*)          AS delivered_item_count,\n    AVG(freight_to_price_pct) AS median_freight_to_price_pct\nFROM ranked\nWHERE rn IN ((n + 1) / 2, (n + 2) / 2);",
+      "expected": 16.63,
+      "actual": [
+        {
+          "delivered_item_count": 1,
+          "median_freight_to_price_pct": 23.183183183183182
+        }
+      ],
+      "error": null,
+      "steps": 4,
+      "cost_usd": 0.0,
+      "passed_strict": false,
+      "passed_fair": false
+    }
+  ]
+}

@@ -16,31 +16,48 @@ Question -> [Inspect Full Table+Column Schema & Metric Lookup] -> [LLM Generates
 - **Full Schema Grounding:** Passes complete table + column definitions (`describe_table`) and approximate row counts into the SQL-generation prompt (not bare table names).
 - **Read-Only Database Enforcement:** Opens SQLite in URI `?mode=ro`, sets `PRAGMA query_only = ON`, blocks DDL/DML/ATTACH/PRAGMA/comments/multi-statement queries, and caps rows at 200.
 - **Step & Cost Caps:** Hard `MAX_AGENT_STEPS = 6` and `MAX_COST_USD = $0.05` per question.
-- **Provider-Agnostic LLM Adapter:** Supports Gemini (default `gemini-3.6-flash`, overridable via `GEMINI_MODEL`; note `gemini-2.0-flash` was retired June 1, 2026), OpenAI (`gpt-4o-mini`), and Anthropic (`claude-3-5-haiku-latest`). Without an API key, the agent explicitly refuses to fabricate a query (`llm_unavailable`).
+- **Provider-Agnostic LLM Adapter:** Supports **local OpenAI-compatible servers** (LM Studio / Ollama / llama.cpp — strips Qwen `<think>...</think>` blocks), Gemini (header auth `x-goog-api-key`, default `gemini-3.6-flash`, 429 retry/backoff), OpenAI (`gpt-4o-mini`), and Anthropic (`claude-3-5-haiku-latest`). Without a configured LLM, the agent refuses to fabricate a query (`llm_unavailable`).
 
-## 40-Question Benchmark Status
+## Real Live-LLM 40-Question Benchmark (Local Qwen 4 35B)
 
-`eval/questions_40.json` contains **40 verified ground-truth SQL questions** (`--verify-gold` confirms all 40 execute cleanly on `olist.db`).
+Evaluated live with **zero pre-written SQL hints** and **0 API errors** against the full **99,441-order** `olist.db` SQLite database using local **`qwen4-35b-a3b-gsq-rco-iq3_xxs`** (`http://127.0.0.1:8080/v1`, **\$0.00 cost**):
 
-> **Evaluation status:** A previous offline-mode score was removed because offline mode did not run an LLM to generate SQL. `sales_agent.eval` now requires a live API key and refuses to run in offline mode. Run the benchmark below to record real live accuracy with and without semantic metric hints.
+| Condition | Fair Scalar-in-Row Match | Strict Single-Column Match | API Errors |
+| --- | ---: | ---: | ---: |
+| **Without MCP Semantic Hints** | **33 / 40 (82.5%)** | 17 / 40 (42.5%) | 0 |
+| **With MCP Semantic Hints** | **37 / 40 (92.5%)** | 24 / 40 (60.0%) | 0 |
+| **Improvement from Semantic Layer** | **+4 (+10.0 pp)** | **+7 (+17.5 pp)** | — |
 
-### How to Run the Live Benchmark
+*(Raw SQL outputs for all 80 live runs are saved in `eval/live_results_summary.json`. Strict single-column scoring penalizes extra helpful columns like returning `total_orders` alongside `average_order_value`; fair scalar-in-row scoring checks whether the exact expected scalar appears in the returned 1-row result.)*
 
-After building `olist.db` in `ecommerce-delivery-analysis`:
+### Real Failures Fixed by MCP Semantic Hints (from live JSONL logs)
+- **`Q07` (unique customers):** Without hints, counted `customer_id` (`96,478`, regenerated per order) → **with hints, fixed to `customer_unique_id` (`93,358`)**.
+- **`Q39` (3+ repeat customers):** Without hints, returned **`0`** (wrong customer key) → **with hints, fixed to `228`**.
+- **`Q10` (cancellation rate):** Without hints, included non-`canceled` rows (`1.24%` / `1,234`) → **with hints, fixed to `0.63%`**.
+- **`Q18` (category GMV):** Without hints, omitted freight/delivered filter (`R$ 1.26M`) → **with hints, fixed to `R$ 1.41M`**.
+- **`Q28` (RJ late delivery rate):** Without hints, returned `0` rows → **with hints, fixed to `13.47%`**.
+
+### Remaining 3 Failures (with hints)
+- **`Q19` & `Q38` (`Sao Paulo (SP)`):** Model filtered `customer_city = 'sao paulo' AND customer_state = 'SP'` (`13.67%` / `R$ 2.11M`) instead of state-wide `customer_state = 'SP'` (`37.42%` / `R$ 5.77M`).
+- **`Q40` (ambiguous wording):** "median-like freight-to-price ratio" — model computed the true median (`23.18%`) while the ground-truth SQL computed ratio-of-sums (`16.63%`).
+
+## How to Reproduce
 
 ```bash
 pip install -r requirements.txt
-export GEMINI_API_KEY="your-key"
-export GEMINI_MODEL="gemini-3.6-flash"   # or e.g. gemini-3.8-flash
-PYTHONPATH=src python -m sales_agent.eval --verify-gold   # check all 40 gold SQL queries
-PYTHONPATH=src python -m sales_agent.eval                 # runs live LLM: no hints vs with semantic hints
-```
 
-Outputs are written to `eval/live_results_summary.json` and `logs/eval_*_traces.jsonl`.
+# Verify all 40 ground-truth SQL queries execute cleanly on olist.db
+PYTHONPATH=src python -m sales_agent.eval --verify-gold
 
-## Running Tests & MCP Server
+# Local OpenAI-compatible server (LM Studio / Ollama / llama.cpp)
+LOCAL_LLM_BASE_URL="http://127.0.0.1:8080/v1" \
+LOCAL_LLM_MODEL="qwen4-35b-a3b-gsq-rco-iq3_xxs" \
+PYTHONPATH=src python -m sales_agent.eval --delay 0
 
-```bash
+# Or hosted Gemini (resumable + 429 backoff)
+GEMINI_API_KEY="your-key" GEMINI_MODEL="gemini-3.6-flash" \
+PYTHONPATH=src python -m sales_agent.eval --delay 6.5
+
+# Run unit & security tests
 PYTHONPATH=src pytest -v
-PYTHONPATH=src python -m sales_agent.mcp_server
 ```

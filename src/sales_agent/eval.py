@@ -38,9 +38,12 @@ def _first_scalar(res: dict[str, Any]) -> Any:
     return rows
 
 
-def values_match(expected: Any, actual: Any, rel_tol: float = 0.015) -> bool:
+def values_match(expected: Any, actual: Any, rel_tol: float = 0.015, allow_extra_cols: bool = True) -> bool:
     if expected is None or actual is None:
         return expected == actual
+    if allow_extra_cols and isinstance(actual, list) and len(actual) == 1 and isinstance(actual[0], dict):
+        # Accept when the LLM returns the right scalar alongside helpful context columns
+        return any(values_match(expected, v, rel_tol=rel_tol, allow_extra_cols=False) for v in actual[0].values())
     if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
         if expected == 0:
             return abs(actual) < 1e-6
@@ -51,7 +54,7 @@ def values_match(expected: Any, actual: Any, rel_tol: float = 0.015) -> bool:
         if len(expected) != len(actual):
             return False
         return all(
-            all(values_match(e.get(k), a.get(k), rel_tol=rel_tol) for k in e)
+            all(values_match(e.get(k), a.get(k), rel_tol=rel_tol, allow_extra_cols=False) for k in e)
             for e, a in zip(expected, actual)
         )
     return expected == actual
