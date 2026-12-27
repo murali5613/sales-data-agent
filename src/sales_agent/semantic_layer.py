@@ -35,9 +35,9 @@ METRIC_DEFINITIONS: dict[str, dict[str, str]] = {
     },
     "late_delivery_rate": {
         "name": "Late Delivery Rate",
-        "definition": "Percentage of delivered orders delivered strictly after estimated delivery date.",
-        "sql_formula": "100.0 * AVG(CASE WHEN order_delivered_customer_date > order_estimated_delivery_date THEN 1.0 ELSE 0.0 END)",
-        "caveat": "Filter order_status = 'delivered' AND both delivery timestamps IS NOT NULL.",
+        "definition": "Percentage of delivered orders delivered on a calendar date strictly after the estimated delivery date.",
+        "sql_formula": "100.0 * AVG(CASE WHEN date(order_delivered_customer_date) > date(order_estimated_delivery_date) THEN 1.0 ELSE 0.0 END)",
+        "caveat": "Compare date(...) values (NOT raw timestamps — order_estimated_delivery_date is stored at 00:00:00, so raw > wrongly marks same-day deliveries as late). Filter order_status = 'delivered' AND both dates IS NOT NULL.",
     },
     "avg_delivery_days": {
         "name": "Average Delivery Time (Days)",

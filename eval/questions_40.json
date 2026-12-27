@@ -42,7 +42,7 @@
   {
     "id": "Q09",
     "question": "What is the late delivery rate (%) among delivered orders?",
-    "gold_sql": "SELECT ROUND(100.0 * AVG(CASE WHEN order_delivered_customer_date > order_estimated_delivery_date THEN 1.0 ELSE 0.0 END), 2) AS late_pct FROM orders WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL AND order_estimated_delivery_date IS NOT NULL"
+    "gold_sql": "SELECT ROUND(100.0 * AVG(CASE WHEN date(order_delivered_customer_date) > date(order_estimated_delivery_date) THEN 1.0 ELSE 0.0 END), 2) AS late_pct FROM orders WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL AND order_estimated_delivery_date IS NOT NULL"
   },
   {
     "id": "Q10",
@@ -137,17 +137,17 @@
   {
     "id": "Q28",
     "question": "What is the late delivery rate (%) for orders shipped to Rio de Janeiro (RJ)?",
-    "gold_sql": "SELECT ROUND(100.0 * AVG(CASE WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date THEN 1.0 ELSE 0.0 END), 2) AS pct FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = 'delivered' AND c.customer_state = 'RJ' AND o.order_delivered_customer_date IS NOT NULL"
+    "gold_sql": "SELECT ROUND(100.0 * AVG(CASE WHEN date(o.order_delivered_customer_date) > date(o.order_estimated_delivery_date) THEN 1.0 ELSE 0.0 END), 2) AS pct FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = 'delivered' AND c.customer_state = 'RJ' AND o.order_delivered_customer_date IS NOT NULL AND o.order_estimated_delivery_date IS NOT NULL"
   },
   {
     "id": "Q29",
     "question": "What is the average review score for late delivered orders?",
-    "gold_sql": "WITH r AS (SELECT order_id, AVG(review_score) AS s FROM order_reviews GROUP BY order_id) SELECT ROUND(AVG(r.s), 3) AS avg_s FROM orders o JOIN r ON r.order_id = o.order_id WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date > o.order_estimated_delivery_date"
+    "gold_sql": "WITH r AS (SELECT order_id, AVG(review_score) AS s FROM order_reviews GROUP BY order_id) SELECT ROUND(AVG(r.s), 3) AS avg_s FROM orders o JOIN r ON r.order_id = o.order_id WHERE o.order_status = 'delivered' AND date(o.order_delivered_customer_date) > date(o.order_estimated_delivery_date)"
   },
   {
     "id": "Q30",
     "question": "What is the average review score for on-time delivered orders?",
-    "gold_sql": "WITH r AS (SELECT order_id, AVG(review_score) AS s FROM order_reviews GROUP BY order_id) SELECT ROUND(AVG(r.s), 3) AS avg_s FROM orders o JOIN r ON r.order_id = o.order_id WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date <= o.order_estimated_delivery_date"
+    "gold_sql": "WITH r AS (SELECT order_id, AVG(review_score) AS s FROM order_reviews GROUP BY order_id) SELECT ROUND(AVG(r.s), 3) AS avg_s FROM orders o JOIN r ON r.order_id = o.order_id WHERE o.order_status = 'delivered' AND date(o.order_delivered_customer_date) <= date(o.order_estimated_delivery_date)"
   },
   {
     "id": "Q31",
